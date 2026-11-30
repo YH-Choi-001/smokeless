@@ -135,7 +135,7 @@ packages/protocol/        Shared types + zod schemas: configs, snapshots, SAB la
 packages/field-specs/     2018 / 2026 field specs, ball specs, robot profile (typed data + citations)
 packages/sim-core/        World build, fixed-step loop, omni-drive, kicker, dribbler, snapshots
 packages/sensors/         IR ring, ultrasonic, MPU-6050, grayscale models (noise, latency, rate)
-packages/referee/         XState machines, rule sets (rules-2018/, rules-2026/), command executor
+packages/referee/         Match reducer (halves, clock, score, kick-offs), kick-off placement; rule sets (phase 6)
 packages/robot-runtime/   WASM host (WASI shim + robot imports), SAB lockstep channel, cost model, direct (test) channel
 packages/compiler/        .ino preprocessing, compile/link with @yowasp/clang (Node or browser), diagnostics
 firmware/                 @rcj/firmware: C++ runtime sources, compiled by @rcj/compiler on first use
@@ -154,7 +154,7 @@ docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
 | UI | React, Zustand, Radix UI / shadcn/ui, Tailwind CSS |
 | Rendering | three.js + @react-three/fiber + @react-three/drei |
 | Physics | Rapier 3D (`@dimforge/rapier3d-deterministic-compat`), CCD for the ball |
-| Referee | XState v5 |
+| Referee | Pure TypeScript reducers in `@rcj/referee` (XState not needed so far) |
 | In-browser C++ compiler | `@yowasp/clang` (Clang + LLD as WASM, bundled `wasm32-wasip1` sysroot with libc++) |
 | Robot program runtime | Own minimal WASI shim + `robot.*` imports; one Web Worker per running program |
 | `.ino` preprocessing | Own scanner: auto-prototypes + `#line` mapping |
@@ -255,9 +255,16 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 - **IR:** both balls currently use the same emission model. The modulation difference (stepped
   vs plain bursts) is recorded in `BallSpec` for a future refinement.
 
-### Referee
-- Rule sets live in `packages/referee/src/rules-2018/` and `rules-2026/`. One rule = one
-  module with tests, naming the rule section it implements.
+### Referee and match
+- **Match flow** (`packages/referee/src/match.ts`) is a pure reducer:
+  `(state, event, ruleSet) → (state, commands)`.
+  - It runs in the sim worker on simulation time, so the clock and half ends are deterministic.
+  - Commands: `placeForKickoff`, `haltRobots`, `releaseRobots`.
+  - Team robots are held idle outside play. On the whistle the main thread restarts each team
+    robot's last compiled program from `setup()`; every stoppage stops them.
+- **Rule sets** (phase 6) live in `packages/referee/src/rules-2018/` and `rules-2026/`.
+  - Detectors emit the same `MatchEvent`s the human referee's buttons do.
+  - One rule = one module with tests, naming the rule section it implements.
 - Judgement calls (pushing, "substantially affects play", damaged robot, lack-of-progress
   count) use configurable heuristics in **auto** mode.
 - Every decision is a timestamped event shown in the UI and stored in the match record.

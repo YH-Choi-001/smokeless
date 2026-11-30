@@ -17,7 +17,7 @@ Constraints:
 | Components / styling | Radix UI (via shadcn/ui), Tailwind CSS | MIT | Accessible controls without a heavy kit |
 | Rendering | three.js + @react-three/fiber + @react-three/drei | MIT | Largest WebGL ecosystem. `OrbitControls`, `OrthographicCamera`, `Text`, `Line` |
 | Physics | **Rapier 3D**, `@dimforge/rapier3d-deterministic-compat` | Apache-2.0 | Rust→WASM, fast, CCD, cross-platform determinism, runs in Workers and Node |
-| Referee state machines | XState v5 | MIT | Explicit, testable, visualisable game and penalty states |
+| Referee / match flow | Pure TypeScript reducers (`@rcj/referee`) | — | `(state, event) → (state, commands)`: deterministic, trivially testable, runs in the sim worker. ~~XState~~ not needed so far (phase 5); reconsider if per-robot penalty states grow complex |
 | **C++ compiler (in browser)** | **`@yowasp/clang`** (LLVM Clang + LLD compiled to WASM) | ISC (+ LLVM Apache-2.0 w/ exception) | Full modern C++ in the browser with no server. Targets WebAssembly directly |
 | Firmware sysroot / runtime build | Bundled with `@yowasp/clang` (wasi-libc, libc++, crt for `wasm32-wasip1`) | — | No separate SDK needed. The firmware runtime is compiled by the same toolchain on first use and cached per session. ~~wasi-sdk~~ dropped in phase 3 | wasi-libc + libc++ and the prebuilt runtime lib (Arduino core subset, Jason) shipped as static assets |
 | WASI host in browser | Own minimal shim (`packages/robot-runtime/src/wasi.ts`) | — | Only what robot programs import: stdout → Serial, virtual-time clock, deterministic random, everything else ENOSYS. Smaller than `@bjorn3/browser_wasi_shim` | `wasm32-wasi` modules |
@@ -113,15 +113,14 @@ Custom on top of Rapier:
 - **Serial.** `Serial` output goes to a ring buffer and then the per-robot console UI.
 - **Asyncify** is not used: it bloats code and slows loops, and Atomics give the same semantics.
 
-### 2.4 Referee: **XState v5**
-- **Match machine**: `setup → kickoff → playing ⇄ stoppage(goal | lackOfProgress | pushing | multipleDefense | neutralRestart | paused) → halftime → … → finished`.
+### 2.4 Referee: **pure reducers**
+- **Match flow** (built in phase 5): `setup → kickoff → playing ⇄ kickoff (after a goal) → halftime → kickoff (2nd half) → … → finished`. It covers the clock (countdown or count-up), score, side swap, second-half kick-off and the 2018 10-goal end; 2026 trims the final score instead.
 - **Per-robot machine**: `active → outOfBounds(timer) | damaged(timer) → awaitingReentry → active`.
 - **Rule sets**: 2018 and 2026 are both implemented in full, and the user picks one (default = field edition). Rule detectors are pure functions over snapshots.
 - **Mode toggle**:
   - **Auto**: detectors feed events, and the UI only offers pause/resume.
   - **Human**: detectors are off, and the UI referee panel is the only event source.
   - Both paths emit the same commands to the executor.
-- **Dev tooling**: `@statelyai/inspect` for visualising the machines during development.
 
 ### 2.5 Sensor models (`packages/sensors`)
 | Sensor | Model |
@@ -150,6 +149,6 @@ in the snapshot's sensor block for the overlay.
 2. **Robot body**: omni-drive model, keyboard test driver, kicker, dribbler, collisions, calibration scenes.
 3. **Toolchain** ✅: firmware runtime (Arduino core subset + Jason), in-browser clang compile and link, robot workers, lockstep virtual time, Serial console, Monaco editor, sketches saved in IndexedDB.
 4. **Sensors**: IR ring, ultrasonic, MPU, 32 grayscale, with debug overlays.
-5. **Slots and modes**: 4 robot slots, deploy to the field or bench, development/competition mode switch, team assignment (1v0…2v2), ball choice.
+5. **Slots and modes** ✅: 4 robot slots, development/competition mode switch, rule-set choice, team assignment (1v0…2v2), match setup (halves, break, timers, coin toss), kick-off placement, whistle-started programs, scoreboard.
 6. **Referee**: 2018 and 2026 rule sets (user-selectable), auto/human toggle, timers, penalties, match records.
 7. **Polish**: replays, camera presets, sim speed control, workspace import/export (ready for a future records server).
