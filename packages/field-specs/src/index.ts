@@ -3,5 +3,7 @@ export * from './fields';
 export * from './geometry';
 export * from './markings';
 export * from './physics-materials';
+export * from './polygon';
 export * from './robot';
+export * from './rules';
 export * from './types';

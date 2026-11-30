@@ -3,7 +3,9 @@ import { FIELD_2018, FIELD_2026, getFieldSpec } from './fields';
 import { buildFieldGeometry, goalMouthX } from './geometry';
 import { buildMarkings, markingAt, neutralSpots } from './markings';
 import type { BoxPrimitive, ConvexPrimitive } from './types';
-import { wheelMaxSpeed } from './robot';
+import { getBallSpec } from './balls';
+import { ROBOT_PROFILE, buildRobotGeometry, wheelMaxSpeed } from './robot';
+import { getRobotLimits } from './rules';
 
 const editions = [FIELD_2018, FIELD_2026];
 
@@ -103,5 +105,53 @@ describe('edition differences', () => {
 describe('robot profile', () => {
   it('derives 2.57 m/s max wheel speed from 980 rpm and Ø 5 cm wheels', () => {
     expect(wheelMaxSpeed()).toBeCloseTo(2.566, 3);
+  });
+});
+
+describe('robot geometry', () => {
+  const combos = (['2018', '2026'] as const).flatMap((ruleSet) =>
+    (['large-ir', 'golf-ir'] as const).map((ball) => ({ ruleSet, ball })),
+  );
+
+  it.each(combos)(
+    'fits the $ruleSet limits and the capture zone with the $ball ball',
+    ({ ruleSet, ball }) => {
+      const limits = getRobotLimits(ruleSet);
+      const spec = getBallSpec(ball);
+      const g = buildRobotGeometry(spec, ruleSet);
+      expect(2 * g.radius).toBeLessThanOrEqual(limits.diameter);
+      expect(g.height).toBeLessThanOrEqual(limits.height);
+      expect(ROBOT_PROFILE.mass).toBeLessThanOrEqual(limits.mass);
+      // The held ball penetrates the convex hull by exactly the allowed depth.
+      const penetration = g.notch.hullEdgeX - (g.heldBallCenter.x - spec.diameter / 2);
+      expect(penetration).toBeCloseTo(limits.captureZoneDepth, 9);
+      // The ball fits between the horns.
+      expect(g.notch.width).toBeGreaterThan(spec.diameter);
+      // Drum touches the held ball 45° above its centre (owner spec).
+      const d = g.drum;
+      const dx = g.heldBallCenter.x - d.center.x;
+      const dy = d.center.y - g.heldBallCenter.y;
+      expect(Math.hypot(dx, dy)).toBeCloseTo(spec.diameter / 2 + d.radius, 9);
+      expect(Math.atan2(dy, dx)).toBeCloseTo(Math.PI / 4, 9);
+      // Every piece stays inside the Ø 21 cm cylinder.
+      for (const p of g.pieces) {
+        for (const v of p.vertices)
+          expect(Math.hypot(v.x, v.z)).toBeLessThanOrEqual(g.radius + 1e-9);
+      }
+    },
+  );
+
+  it('drives LF/RB along front-right and RF/LB along front-left diagonals (Jason rect_ctrl)', () => {
+    const g = buildRobotGeometry(getBallSpec('golf-ir'), '2026');
+    const [lf, rf, rb, lb] = g.wheels.map((w) => w.tangent);
+    const s = Math.SQRT1_2;
+    expect(lf!.x).toBeCloseTo(s); // +front
+    expect(lf!.z).toBeCloseTo(s); // +right
+    expect(rf!.x).toBeCloseTo(-s);
+    expect(rf!.z).toBeCloseTo(s);
+    expect(rb!.x).toBeCloseTo(-s);
+    expect(rb!.z).toBeCloseTo(-s);
+    expect(lb!.x).toBeCloseTo(s);
+    expect(lb!.z).toBeCloseTo(-s);
   });
 });

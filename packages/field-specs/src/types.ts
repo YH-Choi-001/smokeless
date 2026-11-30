@@ -54,7 +54,7 @@ export type MarkingColor = 'carpet' | 'white' | 'black';
 
 export type SurfaceMaterial = 'carpet' | 'wall' | 'goal-yellow' | 'goal-blue' | 'goal-exterior';
 
-export type PhysicsMaterialId = 'carpet' | 'wall' | 'goal' | 'ball';
+export type PhysicsMaterialId = 'carpet' | 'wall' | 'goal' | 'ball' | 'robot' | 'skid' | 'drum';
 
 export interface Vec3 {
   x: number;

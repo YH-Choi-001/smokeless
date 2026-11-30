@@ -3,6 +3,8 @@ import type { PhysicsMaterialId } from './types';
 export interface PhysicsMaterial {
   friction: number;
   restitution: number;
+  /** How Rapier combines this collider's friction with the other's (default: average). */
+  frictionCombine?: 'average' | 'min';
 }
 
 /**
@@ -15,6 +17,11 @@ export const PHYSICS_MATERIALS: Record<PhysicsMaterialId, PhysicsMaterial> = {
   wall: { friction: 0.3, restitution: 0.6 }, // matte-painted wood
   goal: { friction: 0.3, restitution: 0.5 },
   ball: { friction: 0.5, restitution: 0.6 },
+  robot: { friction: 0.4, restitution: 0.2 }, // bumper
+  // Robot floor-contact layer: frictionless so only the wheel model (sim-core) propels it.
+  skid: { friction: 0, restitution: 0, frictionCombine: 'min' },
+  // Dribbler drum: Rapier friction off; sim-core applies the moving-surface friction itself.
+  drum: { friction: 0, restitution: 0.1, frictionCombine: 'min' },
 };
 
 /**

@@ -1,4 +1,5 @@
 import type { GoalColor } from '@rcj/protocol';
+import { orientOutward } from './polygon';
 import type {
   BoxFace,
   BoxPrimitive,
@@ -226,37 +227,6 @@ function wedge(
     vertices,
     triangles: faces.map((f) => orientOutward(vertices, f)),
   };
-}
-
-function orientOutward(v: Vec3[], tri: [number, number, number]): [number, number, number] {
-  const [a, b, c] = tri.map((i) => v[i]!) as [Vec3, Vec3, Vec3];
-  const centroid = v.reduce(
-    (acc, p) => ({
-      x: acc.x + p.x / v.length,
-      y: acc.y + p.y / v.length,
-      z: acc.z + p.z / v.length,
-    }),
-    { x: 0, y: 0, z: 0 },
-  );
-  const ab = sub(b, a);
-  const ac = sub(c, a);
-  const n = {
-    x: ab.y * ac.z - ab.z * ac.y,
-    y: ab.z * ac.x - ab.x * ac.z,
-    z: ab.x * ac.y - ab.y * ac.x,
-  };
-  const faceCenter = {
-    x: (a.x + b.x + c.x) / 3,
-    y: (a.y + b.y + c.y) / 3,
-    z: (a.z + b.z + c.z) / 3,
-  };
-  const out = sub(faceCenter, centroid);
-  const dot = n.x * out.x + n.y * out.y + n.z * out.z;
-  return dot >= 0 ? tri : [tri[0], tri[2], tri[1]];
-}
-
-function sub(a: Vec3, b: Vec3): Vec3 {
-  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
 function sorted([a, b]: [number, number]): [number, number] {
