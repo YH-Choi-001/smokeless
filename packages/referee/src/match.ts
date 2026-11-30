@@ -45,7 +45,7 @@ export function reduceMatch(state: MatchState, event: MatchEvent, ruleSet: RuleS
 
     case 'start':
       if (state.phase !== 'setup') return { state, commands: none };
-      return halfKickoff(toKickoff({ ...state, half: 1, clockS: 0 }, state.config.kickoffFirst));
+      return toKickoff({ ...state, half: 1, clockS: 0 }, state.config.kickoffFirst);
 
     case 'whistle':
       // R2018 §1.3 / 2026 §2.3.5: on the referee's command all robots start.
@@ -104,16 +104,12 @@ export function reduceMatch(state: MatchState, event: MatchEvent, ruleSet: RuleS
   }
 }
 
+/** Every kick-off (half start, after a goal, neutral) also zeroes the gyros facing the opponent. */
 function toKickoff(state: MatchState, kickoffTeam: Team | null): MatchStep {
   return {
     state: { ...state, phase: 'kickoff', kickoffTeam },
-    commands: [{ kind: 'haltRobots' }, { kind: 'placeForKickoff' }],
+    commands: [{ kind: 'haltRobots' }, { kind: 'placeForKickoff' }, { kind: 'zeroGyros' }],
   };
-}
-
-/** A half's first kick-off also zeroes every team robot's gyro facing the opponent. */
-function halfKickoff(step: MatchStep): MatchStep {
-  return { state: step.state, commands: [...step.commands, { kind: 'zeroGyros' }] };
 }
 
 function endHalf(state: MatchState): MatchStep {
@@ -125,11 +121,9 @@ function endHalf(state: MatchState): MatchStep {
 
 /** R2018 §1.2 / 2026 §2.2.1: teams switch sides; the team not kicking off first does so now. */
 function startSecondHalf(state: MatchState): MatchStep {
-  return halfKickoff(
-    toKickoff(
-      { ...state, half: 2, clockS: 0, homeAttacks: otherGoal(state.config.homeAttacksFirst) },
-      otherTeam(state.config.kickoffFirst),
-    ),
+  return toKickoff(
+    { ...state, half: 2, clockS: 0, homeAttacks: otherGoal(state.config.homeAttacksFirst) },
+    otherTeam(state.config.kickoffFirst),
   );
 }
 

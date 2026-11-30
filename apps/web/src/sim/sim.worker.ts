@@ -255,7 +255,7 @@ function applyMatchCommand(c: MatchCommand): void {
         world.deployRobot(slot, pose);
       return;
     case 'zeroGyros':
-      // Each half (owner requirement): heading 0 = facing the goal the robot's team attacks.
+      // Every kick-off (owner requirement): heading 0 = facing the goal the robot's team attacks.
       match.config.teams.forEach((team, slot) => {
         if (team) world!.resetRobotGyro(slot, attackYaw(world!.field.spec, match!, team));
       });
@@ -359,8 +359,8 @@ async function handle(msg: ToSimMessage): Promise<void> {
       programs.set(msg.slot, { endpoint, stalled: false });
       if (world) {
         // The robot powers on with its program: the MPU zeroes its yaw here. In a match the
-        // heading is zeroed facing the opponent before each half instead (zeroGyros), and
-        // restarting a program on the whistle keeps it.
+        // heading is zeroed facing the opponent at every kick-off instead (zeroGyros), and
+        // restarting a program on the whistle keeps that zero.
         if (!match || match.phase === 'setup') world.resetRobotGyro(msg.slot);
         writeSensorFrame(world, msg.slot, endpoint.sensors);
         endpoint.publish(world.simTimeUs);

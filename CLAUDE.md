@@ -270,9 +270,9 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 - **Match flow** (`packages/referee/src/match.ts`) is a pure reducer:
   `(state, event, ruleSet) → (state, commands)`.
   - It runs in the sim worker on simulation time, so the clock and half ends are deterministic.
-  - Commands: `placeForKickoff`, `haltRobots`, `releaseRobots`, and `zeroGyros` before each
-    half's kick-off: every team robot's heading 0 = facing the goal its team attacks (owner
-    requirement). In a match, program restarts do not re-zero the MPU.
+  - Commands: `placeForKickoff`, `haltRobots`, `releaseRobots`, and `zeroGyros` at every
+    kick-off (each half, after a goal, neutral): every team robot's heading 0 = facing the goal
+    its team attacks (owner requirement). In a match, program restarts do not re-zero the MPU.
   - Team robots are held idle outside play. On the whistle the main thread restarts each team
     robot's last compiled program from `setup()`; every stoppage stops them.
 - **Referee** (`packages/referee/src/referee.ts`, geometry in `geometry.ts`) is pure too:

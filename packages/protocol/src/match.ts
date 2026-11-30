@@ -96,7 +96,7 @@ export type MatchCommand =
   | { kind: 'haltRobots' }
   | { kind: 'releaseRobots' }
   /**
-   * Before each half's kick-off (owner requirement, 2026-11-30): every team robot's gyro heading
-   * is reset so that 0 faces the goal its team attacks in that half.
+   * At every kick-off (each half, after a goal, neutral; owner requirement, 2026-11-30): every
+   * team robot's gyro heading is reset so that 0 faces the goal its team attacks in that half.
    */
   | { kind: 'zeroGyros' };
