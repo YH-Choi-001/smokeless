@@ -384,6 +384,42 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
 });
 
 describe('edition-specific rules', () => {
+  it('2018: the goalie loses its status as soon as any part of it leaves the penalty area', () => {
+    const spec = getFieldSpec('2018');
+    const gl = spec.playLength / 2;
+    const ballR = 0.021;
+    // Away (slot 2) defends +X. Completely inside → goalie.
+    const s1 = hold('2018', [{ slot: 2, x: gl - 0.15, z: 0 }], { x: 0, z: 0 }, 10, 10);
+    expect(s1.state.goalie.away).toBe(2);
+    // A step forward: still partly inside, but no longer the goalie, so an attacker touching it
+    // through the ball is not pushing.
+    const goalie = { slot: 2, x: gl - 0.25, z: 0 };
+    const ball = { x: goalie.x - R - ballR, z: 0 };
+    const attacker = { slot: 0, x: ball.x - R - ballR, z: 0 };
+    const s2 = hold('2018', [goalie, attacker], ball, 10.01, 10.5, s1.state);
+    expect(s2.state.goalie.away).toBeNull();
+    expect(s2.state.log.some((e) => e.kind === 'pushing')).toBe(false);
+  });
+
+  it('2018: a teammate already inside takes over only after leaving and re-entering', () => {
+    const spec = getFieldSpec('2018');
+    const gl = spec.playLength / 2;
+    const ball = { x: -0.5, z: 0 };
+    const inside = (slot: number, z: number) => ({ slot, x: gl - 0.15, z });
+    const partly = (slot: number, z: number) => ({ slot, x: gl - 0.25, z });
+    // Slot 2 enters first; slot 3 follows while 2 is goalie.
+    let s = hold('2018', [inside(2, 0.2)], ball, 10, 10).state;
+    s = hold('2018', [inside(2, 0.2), inside(3, -0.2)], ball, 10.01, 10.01, s).state;
+    expect(s.goalie.away).toBe(2);
+    // Slot 2 steps partly out: no goalie, although slot 3 is completely inside.
+    s = hold('2018', [partly(2, 0.2), inside(3, -0.2)], ball, 10.02, 10.02, s).state;
+    expect(s.goalie.away).toBeNull();
+    // Slot 3 steps partly out and back in: now it is the goalie.
+    s = hold('2018', [partly(2, 0.2), partly(3, -0.2)], ball, 10.03, 10.03, s).state;
+    s = hold('2018', [partly(2, 0.2), inside(3, -0.2)], ball, 10.04, 10.04, s).state;
+    expect(s.goalie.away).toBe(3);
+  });
+
   it('2026: completely inside a penalty area is out of bounds; partly inside is not', () => {
     const spec = getFieldSpec('2026');
     const gl = spec.playLength / 2;

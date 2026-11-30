@@ -70,6 +70,8 @@ export interface RefereeState {
   lastPushedOut: Record<number, number>;
   /** R2018 §1.7: each team's goalie, if any. */
   goalie: Record<Team, number | null>;
+  /** R2018 §1.7: whether each robot was completely inside its own penalty area last step. */
+  fullyInOwnArea: Record<number, boolean>;
   inGoal: Record<number, boolean>;
   goalEntries: Record<number, number[]>;
   multiDefenseSince: number | null;
@@ -102,6 +104,7 @@ export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
     lastOpponentContact: {},
     lastPushedOut: {},
     goalie: { home: null, away: null },
+    fullyInOwnArea: {},
     inGoal: {},
     goalEntries: {},
     multiDefenseSince: null,
@@ -156,6 +159,7 @@ function cloneState(s: RefereeState): RefereeState {
     lastOpponentContact: { ...s.lastOpponentContact },
     lastPushedOut: { ...s.lastPushedOut },
     goalie: { ...s.goalie },
+    fullyInOwnArea: { ...s.fullyInOwnArea },
     inGoal: { ...s.inGoal },
     goalEntries: { ...s.goalEntries },
     multiDefenseHistory: { ...s.multiDefenseHistory },
@@ -628,7 +632,14 @@ function pushedOutPose(view: RefereeView, r: RefereeRobot): RobotPose {
   return { ...back, yaw: r.yaw };
 }
 
-/** R2018 §1.7: the first robot completely inside its own penalty area is the goalie until it leaves. */
+/**
+ * R2018 §1.7: "The robot moving first into the penalty area on a team's defending side completely
+ * (with every part of it) is designated as goalie until a part of it leaves the penalty area."
+ * - The goalie loses the status as soon as any part of it leaves (literal reading, owner
+ *   2026-11-30): it must stay completely inside.
+ * - Only a robot that moves completely in while its team has no goalie becomes goalie. A teammate
+ *   already completely inside must leave and re-enter (owner, 2026-11-30). Ties: lowest slot.
+ */
 function updateGoalies(
   view: RefereeView,
   match: MatchState,
@@ -639,10 +650,19 @@ function updateGoalies(
   for (const team of ['home', 'away'] as Team[]) {
     const side = ownGoalSide(view, match, team);
     const current = robots.find((r) => r.slot === state.goalie[team]);
-    if (current && diskPartlyInPenalty(view.spec, side, current.x, current.z)) continue;
-    state.goalie[team] =
-      robots.find((r) => r.team === team && diskFullyInPenalty(view.spec, side, r.x, r.z))?.slot ??
-      null;
+    let goalie =
+      current && diskFullyInPenalty(view.spec, side, current.x, current.z) ? current.slot : null;
+    for (const r of robots) {
+      if (r.team !== team) continue;
+      const fully = diskFullyInPenalty(view.spec, side, r.x, r.z);
+      if (goalie === null && fully && !state.fullyInOwnArea[r.slot]) goalie = r.slot;
+      state.fullyInOwnArea[r.slot] = fully;
+    }
+    state.goalie[team] = goalie;
+  }
+  // Robots off the field (penalties) start afresh when they come back.
+  for (const slot of Object.keys(state.fullyInOwnArea).map(Number)) {
+    if (!robots.some((r) => r.slot === slot)) delete state.fullyInOwnArea[slot];
   }
 }
 
