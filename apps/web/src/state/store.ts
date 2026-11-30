@@ -7,7 +7,10 @@ import {
   type FieldEdition,
   type MatchConfig,
   type MatchEvent,
+  type HumanCall,
   type MatchState,
+  type RefereeMode,
+  type RefereeSnapshot,
   type RobotPlacement,
   type RobotPose,
   type RuleSet,
@@ -58,6 +61,12 @@ interface AppState {
   match: MatchState | null;
   /** Message about the last whistle (e.g. robots without a compiled program). */
   matchNotice: string;
+  refereeMode: RefereeMode;
+  /** Latest referee state from the sim worker (penalties, decision log). */
+  referee: RefereeSnapshot | null;
+  setRefereeMode(mode: RefereeMode): void;
+  /** A call by the human referee (human mode). */
+  refereeCall(call: HumanCall): void;
   setShowSensors(show: boolean): void;
   setMode(mode: AppMode): void;
   setTeam(slot: number, team: Team | null): void;
@@ -108,6 +117,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     matchConfig: defaultMatchConfig(),
     match: null,
     matchNotice: '',
+    refereeMode: 'auto',
+    referee: null,
+    setRefereeMode: (refereeMode) => {
+      set({ refereeMode });
+      simClient.send({ type: 'setRefereeMode', mode: refereeMode });
+    },
+    refereeCall: (call) => simClient.send({ type: 'refereeCall', call }),
     setShowSensors: (showSensors) => set({ showSensors }),
 
     setMode: (mode) => {
@@ -141,23 +157,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (get().mode === 'competition') simClient.send({ type: 'setMatch', config: matchConfig });
     },
 
-    matchEvent: (event) => {
-      simClient.send({ type: 'matchEvent', event });
-      if (event.type !== 'whistle' || get().match?.phase !== 'kickoff') return;
-      // On the whistle every team robot is started (R2018 §1.3, 2026 §2.3.5): its program
-      // restarts from setup().
-      const missing: string[] = [];
-      get().matchConfig.teams.forEach((team, slot) => {
-        if (!team) return;
-        if (programRuntime.hasProgram(slot)) programRuntime.runLast(slot);
-        else missing.push(`R${slot + 1}`);
-      });
-      set({
-        matchNotice: missing.length
-          ? `${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} no compiled program and will stand still`
-          : '',
-      });
-    },
+    matchEvent: (event) => simClient.send({ type: 'matchEvent', event }),
 
     setRuleSet: (ruleSet) => reinit({ ...get().config, ruleSet }),
     // The rule set follows the field edition by default (CLAUDE.md R9); it can be changed after.
@@ -218,12 +218,40 @@ export const useAppStore = create<AppState>()((set, get) => {
 simClient.onEvents((events) => useAppStore.getState().logEvents(events));
 
 // Mirror the match and stop team programs whenever play stops (goal, half-time, full time).
-simClient.onMatch((match) => {
+// Mirror the match. Team programs (re)start whenever play starts (the whistle, by a button or by
+// the automatic referee: R2018 §1.3, 2026 §2.3.5) and stop whenever play stops.
+simClient.onMatch((match, referee) => {
   const { match: prev, matchConfig } = useAppStore.getState();
-  useAppStore.setState({ match });
-  if (prev?.phase === 'playing' && match?.phase !== 'playing') {
+  useAppStore.setState({ match, referee });
+  const wasPlaying = prev?.phase === 'playing';
+  const isPlaying = match?.phase === 'playing';
+  if (!wasPlaying && isPlaying) {
+    const missing: string[] = [];
+    matchConfig.teams.forEach((team, slot) => {
+      if (!team) return;
+      if (programRuntime.hasProgram(slot)) programRuntime.runLast(slot);
+      else missing.push(`R${slot + 1}`);
+    });
+    useAppStore.setState({
+      matchNotice: missing.length
+        ? `${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} no compiled program and will stand still`
+        : '',
+    });
+  }
+  if (wasPlaying && !isPlaying) {
     matchConfig.teams.forEach((team, slot) => {
       if (team) programRuntime.stop(slot);
     });
   }
+  if (prev?.phase !== 'finished' && match?.phase === 'finished' && referee) {
+    matchFinishedListener?.(match, referee);
+  }
 });
+
+/** Set by the match-record module (avoids an import cycle with the program store). */
+let matchFinishedListener: ((match: MatchState, referee: RefereeSnapshot) => void) | null = null;
+export function onMatchFinished(
+  listener: (match: MatchState, referee: RefereeSnapshot) => void,
+): void {
+  matchFinishedListener = listener;
+}

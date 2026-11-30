@@ -58,7 +58,7 @@ export function ControlPanel() {
           <CodeToggle />
         </div>
         <p className="text-xs text-neutral-400">
-          Phase 5 · {s.mode} mode · <SimClock />
+          Phase 6 · {s.mode} mode · <SimClock />
         </p>
       </header>
 

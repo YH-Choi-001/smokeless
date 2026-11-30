@@ -1,13 +1,28 @@
 import type {
   FromSimMessage,
+  GoalColor,
+  HumanCall,
   MatchCommand,
   MatchEvent,
   MatchState,
+  RefereeMode,
   SimEvent,
   ToSimMessage,
 } from '@rcj/protocol';
 import { IDLE_COMMAND } from '@rcj/protocol';
-import { initialMatchState, kickoffPlacements, reduceMatch } from '@rcj/referee';
+import {
+  applyHumanCall,
+  initialMatchState,
+  initialRefereeState,
+  kickoffPlacements,
+  reduceMatch,
+  refereeOnKickoff,
+  stepReferee,
+  type RefereeOutput,
+  type RefereeRobot,
+  type RefereeState,
+  type RefereeView,
+} from '@rcj/referee';
 import { RobotState, SabSimEndpoint } from '@rcj/robot-runtime';
 import { SimWorld, applyActuatorFrame, writeSensorFrame } from '@rcj/sim-core';
 
@@ -50,6 +65,15 @@ const programs = new Map<number, AttachedProgram>();
 let match: MatchState | null = null;
 let robotsHalted = false;
 let matchPosts = 0;
+
+/** Referee (competition mode). CLAUDE.md R6: automatic, or the human is the only referee. */
+let refereeMode: RefereeMode = 'auto';
+let referee: RefereeState | null = null;
+/** Auto mode blows the whistle itself this long after a kick-off placement (ASSUMPTION A29). */
+const AUTO_WHISTLE_DELAY_S = 2;
+let kickoffWaitS = 0;
+/** Log entries sent to the UI (the full log stays in the referee state for the match record). */
+const LOG_TO_UI = 60;
 
 function post(msg: FromSimMessage, transfer: Transferable[] = []): void {
   scope.postMessage(msg, transfer);
@@ -102,7 +126,11 @@ function stepWorld(n: number): void {
     const events = world.step();
     if (events.length > 0) pendingEvents.push(...events);
     publishToPrograms(world);
-    if (match) dispatchMatch({ type: 'tick', dtS: world.dt });
+    if (match) {
+      runReferee(events);
+      dispatchMatch({ type: 'tick', dtS: world.dt });
+      autoWhistle(world.dt);
+    }
   }
 }
 
@@ -121,8 +149,89 @@ function dispatchMatch(event: MatchEvent): void {
   const before = match.phase;
   const step = reduceMatch(match, event, world.config.ruleSet);
   match = step.state;
+  if (event.type === 'reset') referee = initialRefereeState(refereeMode, world.simTime);
   for (const c of step.commands) applyMatchCommand(c);
+  if (before !== 'playing' && match.phase === 'playing' && referee) {
+    // Lack-of-progress timing starts at the whistle.
+    const b = world.ballPosition();
+    referee = { ...referee, ballAnchor: { x: b.x, z: b.z, t: world.simTime } };
+  }
   if (match.phase !== before || event.type !== 'tick') postMatch();
+}
+
+/** Auto mode: no human intervenes, so the referee blows the kick-off whistle itself. */
+function autoWhistle(dt: number): void {
+  if (!match || match.phase !== 'kickoff' || refereeMode !== 'auto') {
+    kickoffWaitS = 0;
+    return;
+  }
+  kickoffWaitS += dt;
+  if (kickoffWaitS >= AUTO_WHISTLE_DELAY_S) dispatchMatch({ type: 'whistle' });
+}
+
+function refereeView(goalTouches: GoalColor[]): RefereeView | null {
+  if (!world || !match || !referee) return null;
+  const b = world.ballPosition();
+  const robots: RefereeRobot[] = [];
+  match.config.teams.forEach((team, slot) => {
+    if (!team) return;
+    const pose = world!.robotPose(slot);
+    const penalty = referee!.penalties.find((p) => p.slot === slot);
+    const p = programs.get(slot);
+    robots.push({
+      slot,
+      team,
+      onField: !!pose,
+      x: pose?.x ?? penalty?.removedAt.x ?? 0,
+      z: pose?.z ?? penalty?.removedAt.z ?? 0,
+      yaw: pose?.yaw ?? 0,
+      programDead: !p || p.stalled || p.endpoint.state === RobotState.FINISHED,
+    });
+  });
+  return {
+    t: world.simTime,
+    spec: world.field.spec,
+    ruleSet: world.config.ruleSet,
+    penaltyDurationS: match.config.penaltyDurationS,
+    ball: { x: b.x, z: b.z, radius: world.ballRadius },
+    robots,
+    goalTouches,
+  };
+}
+
+function runReferee(events: SimEvent[]): void {
+  if (!match || match.phase !== 'playing' || !referee) return;
+  const goals = events.flatMap((e) => (e.kind === 'ballTouchedGoalBack' ? [e.goal] : []));
+  const view = refereeView(goals);
+  if (view) applyRefereeOutput(stepReferee(view, referee, match));
+}
+
+function applyRefereeOutput(out: RefereeOutput): void {
+  if (!world) return;
+  const changed =
+    out.state.log.length !== referee?.log.length || out.state.penalties !== referee?.penalties;
+  referee = out.state;
+  for (const c of out.commands) {
+    switch (c.kind) {
+      case 'removeRobot':
+        world.benchRobot(c.slot); // its program keeps running off the field
+        break;
+      case 'placeRobot':
+        world.deployRobot(c.slot, c.pose);
+        break;
+      case 'placeBall':
+        world.placeBall(c.x, c.z);
+        break;
+    }
+  }
+  for (const e of out.matchEvents) dispatchMatch(e);
+  if (changed) postMatch();
+}
+
+function humanCall(call: HumanCall): void {
+  if (!match || !referee || match.phase === 'setup' || match.phase === 'finished') return;
+  const view = refereeView([]);
+  if (view) applyRefereeOutput(applyHumanCall(view, referee, match, call));
 }
 
 function applyMatchCommand(c: MatchCommand): void {
@@ -135,6 +244,9 @@ function applyMatchCommand(c: MatchCommand): void {
       robotsHalted = false;
       return;
     case 'placeForKickoff':
+      // Penalised robots return at a kick-off (R2018 §1.3, 2026 §2.3.6).
+      if (referee) referee = refereeOnKickoff(referee, world.simTime, match, world.config.ruleSet);
+      kickoffWaitS = 0;
       // Ball on the centre spot; robots on their own half (R2018 §1.3, 2026 §2.3).
       world.resetBall();
       for (const { slot, pose } of kickoffPlacements(world.field.spec, match))
@@ -144,7 +256,18 @@ function applyMatchCommand(c: MatchCommand): void {
 }
 
 function postMatch(): void {
-  post({ type: 'match', state: match });
+  post({
+    type: 'match',
+    state: match,
+    referee: referee
+      ? {
+          mode: referee.mode,
+          penalties: referee.penalties,
+          // The full log at full time, for the match record.
+          log: match?.phase === 'finished' ? referee.log : referee.log.slice(-LOG_TO_UI),
+        }
+      : null,
+  });
 }
 
 function tick(): void {
@@ -182,6 +305,7 @@ async function handle(msg: ToSimMessage): Promise<void> {
       if (match) {
         // A new world (field, ball or rule set changed) starts a new match.
         match = initialMatchState(match.config);
+        referee = initialRefereeState(refereeMode, 0);
         robotsHalted = true;
       }
       post({ type: 'ready', config: msg.config });
@@ -235,8 +359,17 @@ async function handle(msg: ToSimMessage): Promise<void> {
     }
     case 'setMatch':
       match = msg.config ? initialMatchState(msg.config) : null;
+      referee = match ? initialRefereeState(refereeMode, world?.simTime ?? 0) : null;
       robotsHalted = !!match;
       postMatch();
+      return;
+    case 'setRefereeMode':
+      refereeMode = msg.mode;
+      if (referee) referee = { ...referee, mode: msg.mode };
+      postMatch();
+      return;
+    case 'refereeCall':
+      humanCall(msg.call);
       return;
     case 'matchEvent':
       dispatchMatch(msg.event);

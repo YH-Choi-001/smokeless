@@ -42,6 +42,11 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   await expect(run).toBeEnabled({ timeout: 60_000 });
   await run.click();
 
+  // Human referee: the whistle, goals and half-time are called from the panel.
+  await page
+    .getByRole('group', { name: 'Referee mode' })
+    .getByRole('button', { name: 'Human' })
+    .click();
   await panel.getByRole('button', { name: 'Start match' }).click();
   const board = page.getByLabel('Scoreboard');
   await expect(board).toContainText('Kick-off');

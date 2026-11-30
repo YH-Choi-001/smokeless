@@ -17,14 +17,19 @@ interface SketchRow {
 
 class RcjDatabase extends Dexie {
   sketches!: Table<SketchRow, number>;
+  /** Finished match records (apps/web/src/storage/matchRecords.ts). */
+  matches!: Table<object & { id?: number }, number>;
   constructor() {
     super('rcj-sim');
     this.version(1).stores({ sketches: 'slot' });
+    this.version(2).stores({ sketches: 'slot', matches: '++id' });
   }
 }
 
+export const rcjDb = new RcjDatabase();
+
 class LocalSketchStore implements SketchStore {
-  private readonly db = new RcjDatabase();
+  private readonly db = rcjDb;
   async load(slot: number): Promise<string | null> {
     return (await this.db.sketches.get(slot))?.source ?? null;
   }

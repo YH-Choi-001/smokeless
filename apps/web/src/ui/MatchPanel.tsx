@@ -1,8 +1,10 @@
-import { matchFormat, otherGoal, type GoalColor, type Team } from '@rcj/protocol';
+import { matchFormat, otherGoal, type GoalColor, type RefereeMode, type Team } from '@rcj/protocol';
 import { finalScore } from '@rcj/referee';
 import { useAppStore } from '../state/store';
 import { Button, Row, Segmented } from './ControlPanel';
+import { downloadMatchRecord, lastMatchRecord } from '../storage/matchRecords';
 import { TEAM_COLORS } from './matchFormat';
+import { RefereePanel } from './RefereePanel';
 
 /** Competition mode: match setup (R3, R5) and the match controls for each phase. */
 export function MatchPanel() {
@@ -10,7 +12,9 @@ export function MatchPanel() {
   const match = useAppStore((s) => s.match);
   const notice = useAppStore((s) => s.matchNotice);
   const ruleSet = useAppStore((s) => s.config.ruleSet);
-  const { updateMatchConfig, matchEvent } = useAppStore.getState();
+  const refereeMode = useAppStore((s) => s.refereeMode);
+  const human = refereeMode === 'human';
+  const { updateMatchConfig, matchEvent, setRefereeMode } = useAppStore.getState();
   const format = matchFormat(config);
   const phase = match?.phase ?? 'setup';
   const locked = phase !== 'setup';
@@ -93,42 +97,71 @@ export function MatchPanel() {
         </label>
       </fieldset>
 
+      <Row label="Referee">
+        <Segmented<RefereeMode>
+          label="Referee mode"
+          value={refereeMode}
+          options={[
+            ['auto', 'Auto'],
+            ['human', 'Human'],
+          ]}
+          onChange={setRefereeMode}
+        />
+      </Row>
+      <p className="text-xs text-neutral-500">
+        {refereeMode === 'auto'
+          ? 'The automatic referee runs the match; you can only pause.'
+          : 'You are the only referee: make every call yourself.'}
+      </p>
+
       <div className="flex flex-wrap gap-1">
         {phase === 'setup' && (
           <Button onClick={() => matchEvent({ type: 'start' })} disabled={!format.valid}>
             Start match
           </Button>
         )}
-        {phase === 'kickoff' && (
+        {phase === 'kickoff' && human && (
           <Button onClick={() => matchEvent({ type: 'whistle' })}>▶ Whistle</Button>
         )}
-        {phase === 'playing' && (
+        {phase === 'kickoff' && !human && (
+          <span className="text-xs text-neutral-400">The referee whistles in a moment…</span>
+        )}
+        {phase === 'playing' && human && (
           <>
             <Button onClick={() => matchEvent({ type: 'goal', team: 'home' })}>Goal home</Button>
             <Button onClick={() => matchEvent({ type: 'goal', team: 'away' })}>Goal away</Button>
           </>
         )}
-        {(phase === 'playing' || phase === 'kickoff') && (
+        {(phase === 'playing' || phase === 'kickoff') && human && (
           <Button onClick={() => matchEvent({ type: 'endHalf' })}>End half</Button>
         )}
-        {phase === 'halftime' && (
+        {phase === 'halftime' && (human || !config.useTimers) && (
           <Button onClick={() => matchEvent({ type: 'startSecondHalf' })}>Start 2nd half</Button>
         )}
         {phase !== 'setup' && (
           <Button onClick={() => matchEvent({ type: 'reset' })}>Reset match</Button>
         )}
       </div>
-      {phase === 'playing' && (
-        <p className="text-xs text-neutral-500">
-          Goals are entered by hand until the referee arrives (phase 6).
-        </p>
+      {phase === 'playing' && !human && !config.useTimers && (
+        <p className="text-xs text-neutral-500">Timers are off: play continues until you reset.</p>
       )}
       {phase === 'finished' && match && (
-        <p className="text-xs text-neutral-200">
-          Result: home {finalScore(match, ruleSet).home} – {finalScore(match, ruleSet).away} away
-          {match.endReason ? ` (${match.endReason})` : ''}
-        </p>
+        <div className="flex items-center justify-between gap-2 text-xs text-neutral-200">
+          <span>
+            Result: home {finalScore(match, ruleSet).home} – {finalScore(match, ruleSet).away} away
+            {match.endReason ? ` (${match.endReason})` : ''}
+          </span>
+          <Button
+            onClick={() => {
+              const r = lastMatchRecord();
+              if (r) downloadMatchRecord(r);
+            }}
+          >
+            Record ⤓
+          </Button>
+        </div>
       )}
+      <RefereePanel />
       {notice && <p className="text-xs text-amber-400">{notice}</p>}
       {match && phase !== 'setup' && (
         <p className="text-xs text-neutral-400">

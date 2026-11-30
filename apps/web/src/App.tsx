@@ -1,4 +1,5 @@
 import { useKeyboardDriver } from './input/useKeyboardDriver';
+import './storage/matchRecords';
 import { FieldScene } from './scene/FieldScene';
 import { ControlPanel } from './ui/ControlPanel';
 import { Scoreboard } from './ui/Scoreboard';

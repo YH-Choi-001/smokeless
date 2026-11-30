@@ -1,8 +1,14 @@
-import type { FromSimMessage, MatchState, SimEvent, ToSimMessage } from '@rcj/protocol';
+import type {
+  FromSimMessage,
+  MatchState,
+  RefereeSnapshot,
+  SimEvent,
+  ToSimMessage,
+} from '@rcj/protocol';
 
 type EventsListener = (events: SimEvent[]) => void;
 type ResponsivenessListener = (slot: number, unresponsive: boolean) => void;
-type MatchListener = (state: MatchState | null) => void;
+type MatchListener = (state: MatchState | null, referee: RefereeSnapshot | null) => void;
 
 /**
  * Main-thread handle to the sim worker. Snapshots are kept in plain fields (not React state)
@@ -63,7 +69,7 @@ class SimClient {
         this.latest = null;
         break;
       case 'match':
-        for (const l of this.matchListeners) l(msg.state);
+        for (const l of this.matchListeners) l(msg.state, msg.referee);
         break;
       case 'programResponsiveness':
         for (const l of this.responsivenessListeners) l(msg.slot, msg.unresponsive);

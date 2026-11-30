@@ -1,5 +1,6 @@
 import type { GoalColor, SimConfig } from './config';
 import type { MatchConfig, MatchEvent, MatchState } from './match';
+import type { HumanCall, RefereeMode, RefereeSnapshot } from './referee';
 import type { RobotCommand, RobotPlacement, RobotPose } from './robot';
 
 /** Main thread → sim worker. Messages are processed strictly in order. */
@@ -21,7 +22,10 @@ export type ToSimMessage =
   | { type: 'detachProgram'; slot: number }
   /** Competition mode with this setup, or null for development mode (no match). */
   | { type: 'setMatch'; config: MatchConfig | null }
-  | { type: 'matchEvent'; event: MatchEvent };
+  | { type: 'matchEvent'; event: MatchEvent }
+  | { type: 'setRefereeMode'; mode: RefereeMode }
+  /** A call by the human referee (human mode only). */
+  | { type: 'refereeCall'; call: HumanCall };
 
 /** Events detected by the physics layer (not referee decisions). */
 export type SimEvent =
@@ -36,5 +40,5 @@ export type FromSimMessage =
   /** A program has not yielded within the wall-clock budget (e.g. an infinite loop). */
   | { type: 'programResponsiveness'; slot: number; unresponsive: boolean }
   /** Current match (null in development mode); sent on every change and ~10 Hz for the clock. */
-  | { type: 'match'; state: MatchState | null }
+  | { type: 'match'; state: MatchState | null; referee: RefereeSnapshot | null }
   | { type: 'error'; message: string };

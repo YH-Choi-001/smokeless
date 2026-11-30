@@ -51,8 +51,21 @@ function Carpet({ field }: { field: FieldGeometry }) {
   // Shift + double-click moves the selected robot there, keeping its heading.
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    // In a match, only the referee moves things (phase 6 adds the human-referee tools).
-    if (useAppStore.getState().mode === 'competition') return;
+    // In a match, only the human referee moves things (human mode, R6).
+    const app = useAppStore.getState();
+    if (app.mode === 'competition') {
+      if (app.refereeMode !== 'human' || !app.match || app.match.phase === 'setup') return;
+      if (e.nativeEvent.shiftKey) {
+        const slot = app.selectedSlot;
+        const snap = simClient.latest;
+        if (!snap || snap[robotOffset(slot) + RobotField.present] !== 1) return;
+        const yaw = snap[robotOffset(slot) + RobotField.yaw]!;
+        app.refereeCall({ kind: 'placeRobot', slot, pose: { x: e.point.x, z: e.point.z, yaw } });
+      } else {
+        app.refereeCall({ kind: 'placeBall', x: e.point.x, z: e.point.z });
+      }
+      return;
+    }
     if (e.nativeEvent.shiftKey) {
       const slot = useAppStore.getState().selectedSlot;
       const snap = simClient.latest;
