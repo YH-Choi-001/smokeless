@@ -18,7 +18,7 @@ pnpm test:e2e   # browser smoke test (needs Google Chrome)
 
 ## Status
 
-Phases 1–2 are done:
+Phases 1–3 are done:
 - 2018 and 2026 fields generated from cited spec data.
 - Rapier physics for the ball, walls, wedges and goals.
 - Simulation in a Web Worker, with 2D/3D views.
@@ -27,4 +27,8 @@ Phases 1–2 are done:
   kicker and dribbler.
 - Keyboard test driver: W/A/S/D/Q/E, Space to kick, F for the dribbler.
 
-Next is phase 3: compiling Arduino C++ sketches in the browser.
+- Arduino C++ sketches with the Jason API, compiled **in the browser** by Clang running as
+  WebAssembly. Each sketch runs in its own worker, in deterministic lockstep with the physics.
+  Monaco editor, Serial monitor, sketches saved locally.
+
+Next is phase 4: sensor models (IR ring, ultrasonic, grayscale, MPU drift).

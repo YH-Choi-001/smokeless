@@ -136,12 +136,11 @@ packages/field-specs/     2018 / 2026 field specs, ball specs, robot profile (ty
 packages/sim-core/        World build, fixed-step loop, omni-drive, kicker, dribbler, snapshots
 packages/sensors/         IR ring, ultrasonic, MPU-6050, grayscale models (noise, latency, rate)
 packages/referee/         XState machines, rule sets (rules-2018/, rules-2026/), command executor
-packages/robot-runtime/   WASM host (WASI shim + robot imports), SAB protocol, cost model, watchdog
-packages/compiler/        In-browser toolchain loader, .ino preprocessing, compile/link, diagnostics
-firmware/                 C++ runtime compiled at BUILD time to a static lib + headers:
-  include/                Arduino.h (subset), Jason.h
-  src/                    Implementations calling WASM imports
-  sysroot/                (generated) wasi-libc + libc++ headers/libs shipped to the browser
+packages/robot-runtime/   WASM host (WASI shim + robot imports), SAB lockstep channel, cost model, direct (test) channel
+packages/compiler/        .ino preprocessing, compile/link with @yowasp/clang (Node or browser), diagnostics
+firmware/                 @rcj/firmware: C++ runtime sources, compiled by @rcj/compiler on first use
+  include/                Arduino.h (subset), Jason.h, robot_host.h (the robot ↔ simulator ABI)
+  src/                    Arduino core, Jason driver, main() (setup + loop)
 docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
 ```
 
@@ -156,9 +155,9 @@ docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
 | Rendering | three.js + @react-three/fiber + @react-three/drei |
 | Physics | Rapier 3D (`@dimforge/rapier3d-deterministic-compat`), CCD for the ball |
 | Referee | XState v5 |
-| In-browser C++ compiler | `@yowasp/clang` (clang + wasm-ld compiled to WASM), target `wasm32-wasi` |
-| Firmware runtime | wasi-sdk (build time) for sysroot + prebuilt runtime lib. `@bjorn3/browser_wasi_shim` at run time |
-| `.ino` preprocessing | web-tree-sitter + tree-sitter-cpp (auto-prototypes, line mapping) |
+| In-browser C++ compiler | `@yowasp/clang` (Clang + LLD as WASM, bundled `wasm32-wasip1` sysroot with libc++) |
+| Robot program runtime | Own minimal WASI shim + `robot.*` imports; one Web Worker per running program |
+| `.ino` preprocessing | Own scanner: auto-prototypes + `#line` mapping |
 | Editor | Monaco (`@monaco-editor/react`) |
 | Persistence | Dexie (IndexedDB), OPFS/Cache Storage for the toolchain |
 | Config / validation | zod |
@@ -185,8 +184,10 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 ### Code
 - TypeScript `strict`. No `any` in `packages/*`. Prefer pure functions and plain data.
 - Hot loops (physics step, sensors, snapshot packing) must not allocate per tick.
-- `firmware/`: C++17, `-fno-exceptions -fno-rtti`. Builds with wasi-sdk in CI and
-  natively for unit tests.
+- `firmware/`: C++17, `-fno-exceptions -fno-rtti`, compiled by `@rcj/compiler` with the same
+  flags as student code.
+  - `Arduino.h` must stay light (no libc++ headers) so sketch compiles stay fast.
+  - Keep `robot_host.h` in sync with `@rcj/protocol` `robot-abi.ts`. A test enforces it.
 - **Licensing:**
   - Don't copy Arduino core sources (LGPL) into `firmware/`. Re-implement the API surface.
   - The Jason author (the project owner) has approved using the Jason API under this
@@ -225,6 +226,17 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   - **Keep μ < 1:** at a 45° contact, μ ≥ 1 lets the drum pull the ball in without limit.
 - **Integration:** ball CCD on, physics at ≥ 500 Hz by default (configurable), render interpolated.
 
+### Robot programs
+- **Virtual time.** Every host call charges virtual time to the robot's clock
+  (`packages/robot-runtime/src/costs.ts`, A23). Each `loop()` pass costs 10 µs. `millis()` is
+  time since the program started.
+- **Lockstep.** A running program owns its robot's actuators; keyboard commands for that slot
+  are ignored. The sim worker waits for programs (see docs/tech-stack.md §2.3), never
+  indefinitely.
+- **Testing.** Headless end-to-end tests compile real sketches and run them single-threaded with
+  `DirectChannel` against `SimWorld` (`packages/robot-runtime/src/e2e.test.ts`). Prefer these
+  over browser tests for behaviour.
+
 ### Sensors
 - Every model has update rate, latency, seeded noise, range limits and physical occlusion
   (IR and ultrasonic use Rapier ray/shape casts).
@@ -252,9 +264,9 @@ pnpm dev                 # Vite dev server with COOP/COEP headers (SharedArrayBu
 pnpm build               # typecheck + static site → apps/web/dist
 pnpm preview             # serve the production build (same headers)
 pnpm test                # Vitest: headless unit + physics scenario tests (packages/*)
-pnpm test:e2e            # Playwright smoke test (uses local Google Chrome; PW_BUNDLED_CHROMIUM=1 for Playwright's Chromium)
+pnpm test:e2e            # Playwright vs the dev server (uses local Google Chrome; PW_BUNDLED_CHROMIUM=1 for Playwright's Chromium)
+pnpm test:e2e:preview    # same tests against the production build (vite preview)
 pnpm lint && pnpm typecheck
-# later: pnpm firmware:build — firmware runtime lib + sysroot with wasi-sdk (phase 3)
 ```
 
 E2E screenshots land in `test-results/screenshots/` (git-ignored). Look at them after visual changes.

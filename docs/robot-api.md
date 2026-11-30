@@ -111,7 +111,18 @@ Sketches that use these fail to compile, with a clear diagnostic.
 - Text and I/O: `String`, `Print`/`Printable`, `F()`, `Serial` (writes to the per-robot console in the UI).
 - I/O: `analogRead`. `pinMode`/`digitalRead`/`digitalWrite`/`analogWrite` exist but only drive the kicker and dribbler internally.
 
-All timing is virtual sim time (see CLAUDE.md, "Virtual time").
+All timing is virtual sim time (see CLAUDE.md, "Robot programs"). Sketch compute between API
+calls is free. Each API call and each `loop()` pass costs virtual time (A23).
+
+### 2.12 Sensor availability (phase 3)
+The MPU-6050 heading is live. The IR ring, ultrasonics and grayscale sensors return their
+"nothing detected" values until phase 4:
+
+| Sensor | Value until phase 4 |
+|---|---|
+| IR | `get_ir_max_val`/`get_ir_avg_val` 0, `get_ir_max_idx` 1, `get_ir_ball_angle` 361 |
+| Ultrasonic | 888 |
+| `analogRead` | 0 |
 
 ## 3. Open items
 1. **Kicker impulse/strength:** TBC by the owner. The default 0.375 N·s (A21) passes the 2026
