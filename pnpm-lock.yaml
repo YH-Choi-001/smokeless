@@ -59,6 +59,9 @@ importers:
       '@rcj/robot-runtime':
         specifier: workspace:*
         version: link:../../packages/robot-runtime
+      '@rcj/sensors':
+        specifier: workspace:*
+        version: link:../../packages/sensors
       '@rcj/sim-core':
         specifier: workspace:*
         version: link:../../packages/sim-core
@@ -145,6 +148,15 @@ importers:
         specifier: workspace:*
         version: link:../sim-core
 
+  packages/sensors:
+    dependencies:
+      '@rcj/field-specs':
+        specifier: workspace:*
+        version: link:../field-specs
+      '@rcj/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+
   packages/sim-core:
     dependencies:
       '@dimforge/rapier3d-deterministic-compat':
@@ -156,6 +168,9 @@ importers:
       '@rcj/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@rcj/sensors':
+        specifier: workspace:*
+        version: link:../sensors
 
 packages:
 

@@ -27,15 +27,21 @@ test('compiles a sketch in the browser and runs it on robot 1', async ({ page })
   await panel.getByRole('button', { name: /Compile & run/ }).click();
   // First compile downloads the toolchain (~100 MB from the dev server).
   await expect(panel.getByRole('status')).toHaveText(/Running/, { timeout: 180_000 });
-  await expect(panel.getByLabel('Serial output')).toContainText('Hello from R1!', {
-    timeout: 20_000,
-  });
-  await expect(panel.getByLabel('Serial output')).toContainText('leg 1', { timeout: 20_000 });
-  // The sketch drives a square: the robot leaves its start position.
+  await expect(panel.getByLabel('Serial output')).toContainText('R1 ready', { timeout: 20_000 });
+  // The default sketch chases the ball with the IR ring and reports what it sees.
+  await expect(panel.getByLabel('Serial output')).toContainText(
+    /ball \d+ deg, strength \d+, front \d+ cm/,
+    { timeout: 20_000 },
+  );
+  // It drives towards the ball: the robot leaves its start position.
   await expect
     .poll(() => robotX(page, 0).then((x) => Math.abs(x - x0)), { timeout: 10_000 })
     .toBeGreaterThan(0.2);
   await page.screenshot({ path: `${SHOTS}/program-running.png` });
+  await page.getByRole('button', { name: '2D' }).click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/program-running-2d.png` });
+  await page.getByRole('button', { name: '3D' }).click();
 
   await panel.getByRole('button', { name: /Stop/ }).click();
   await expect(panel.getByRole('status')).toHaveText(/Stopped/);

@@ -16,6 +16,7 @@
     "@rcj/firmware": "workspace:*",
     "@rcj/protocol": "workspace:*",
     "@rcj/robot-runtime": "workspace:*",
+    "@rcj/sensors": "workspace:*",
     "@rcj/sim-core": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

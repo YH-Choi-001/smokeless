@@ -2,6 +2,8 @@ import { BALLS, getFieldSpec } from '@rcj/field-specs';
 import {
   ROBOT_SLOTS,
   RobotField,
+  SensorFrame,
+  sensorOffset,
   SnapshotIndex,
   robotOffset,
   simYawToStudentDeg,
@@ -53,7 +55,7 @@ export function ControlPanel() {
           <CodeToggle />
         </div>
         <p className="text-xs text-neutral-400">
-          Phase 3 · development mode · <SimClock />
+          Phase 4 · development mode · <SimClock />
         </p>
       </header>
 
@@ -185,7 +187,8 @@ function RobotsSection() {
   const deployed = useAppStore((s) => s.deployed);
   const selected = useAppStore((s) => s.selectedSlot);
   const driveSpeed = useAppStore((s) => s.driveSpeed);
-  const { setDeployed, selectSlot, setDriveSpeed } = useAppStore.getState();
+  const showSensors = useAppStore((s) => s.showSensors);
+  const { setDeployed, selectSlot, setDriveSpeed, setShowSensors } = useAppStore.getState();
   return (
     <div className="space-y-2">
       <span className="text-xs uppercase tracking-wide text-neutral-400">Robots</span>
@@ -229,6 +232,14 @@ function RobotsSection() {
         <span className="w-8 text-right tabular-nums">{driveSpeed}</span>
       </div>
       <RobotTelemetry slot={selected} />
+      <label className="flex items-center gap-2 text-xs text-neutral-400">
+        <input
+          type="checkbox"
+          checked={showSensors}
+          onChange={(e) => setShowSensors(e.target.checked)}
+        />
+        Sensor overlay (IR red, bearing yellow, ultrasonic blue, grayscale dots)
+      </label>
       <p className="text-xs text-neutral-400">
         W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click floor moves R
         {selected + 1}
@@ -247,16 +258,24 @@ function RobotTelemetry({ slot }: { slot: number }) {
         setText(`R${slot + 1} is on the bench`);
         return;
       }
-      const heading = simYawToStudentDeg(snap[base + RobotField.yaw]!);
+      const heading = Math.round(simYawToStudentDeg(snap[base + RobotField.yaw]!)) % 360;
       const speed = snap[base + RobotField.speed]!;
       const drib = snap[base + RobotField.dribbler]! > 0 ? 'on' : 'off';
+      const s = sensorOffset(slot);
+      const angle = snap[s + SensorFrame.IR_BALL_ANGLE]!;
+      const uts = [0, 1, 2, 3].map((i) => snap[s + SensorFrame.UTS + i]!);
+      let white = 0;
+      for (let k = 0; k < 32; k++) if (snap[s + SensorFrame.ANALOG + k]! >= 512) white++;
+      const gyro = Math.round(snap[s + SensorFrame.HEADING]!) % 360;
       setText(
-        `R${slot + 1} · ${speed.toFixed(2)} m/s · heading ${heading.toFixed(0)}° · dribbler ${drib}`,
+        `R${slot + 1} · ${speed.toFixed(2)} m/s · heading ${heading}° · dribbler ${drib}\n` +
+          `IR ${angle > 360 ? 'no ball' : `${angle}°`} max ${snap[s + SensorFrame.IR_MAX_VAL]} avg ${snap[s + SensorFrame.IR_AVG_VAL]}` +
+          ` · US F${uts[0]} L${uts[1]} R${uts[2]} B${uts[3]} · white ${white}/32 · gyro ${gyro}°`,
       );
     }, 100);
     return () => clearInterval(id);
   }, [slot]);
-  return <p className="text-xs tabular-nums text-neutral-300">{text}</p>;
+  return <p className="whitespace-pre-line text-xs tabular-nums text-neutral-300">{text}</p>;
 }
 
 function EventText({ event }: { event: SimEvent }) {

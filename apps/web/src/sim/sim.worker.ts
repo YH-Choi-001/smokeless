@@ -1,7 +1,7 @@
 import type { FromSimMessage, SimEvent, ToSimMessage } from '@rcj/protocol';
 import { IDLE_COMMAND } from '@rcj/protocol';
 import { RobotState, SabSimEndpoint } from '@rcj/robot-runtime';
-import { SimWorld, commandFromActuators, writeSensorFrame } from '@rcj/sim-core';
+import { SimWorld, applyActuatorFrame, writeSensorFrame } from '@rcj/sim-core';
 
 /**
  * Authoritative simulation loop (CLAUDE.md §2). Steps the fixed-timestep world to keep up
@@ -69,10 +69,8 @@ function syncProgramsBeforeStep(w: SimWorld): void {
       p.stalled = false;
       post({ type: 'programResponsiveness', slot, unresponsive: false });
     }
-    w.setRobotCommand(
-      slot,
-      result === 'finished' ? IDLE_COMMAND : commandFromActuators(p.endpoint.actuators),
-    );
+    if (result === 'finished') w.setRobotCommand(slot, IDLE_COMMAND);
+    else applyActuatorFrame(w, slot, p.endpoint.actuators);
   }
 }
 
@@ -165,6 +163,8 @@ async function handle(msg: ToSimMessage): Promise<void> {
       const endpoint = new SabSimEndpoint(msg.sab);
       programs.set(msg.slot, { endpoint, stalled: false });
       if (world) {
+        // The robot powers on with its program: the MPU zeroes its yaw here.
+        world.resetRobotGyro(msg.slot);
         writeSensorFrame(world, msg.slot, endpoint.sensors);
         endpoint.publish(world.simTimeUs);
       }

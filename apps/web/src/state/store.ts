@@ -41,6 +41,9 @@ interface AppState {
   selectedSlot: number;
   /** Keyboard drive speed in motor units (0–255). */
   driveSpeed: number;
+  /** Draw the selected robot's sensor overlay. */
+  showSensors: boolean;
+  setShowSensors(show: boolean): void;
   setFieldEdition(edition: FieldEdition): void;
   setBallType(ball: BallType): void;
   setView(view: ViewMode): void;
@@ -79,6 +82,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     deployed: Array.from({ length: ROBOT_SLOTS }, (_, i) => i === 0),
     selectedSlot: 0,
     driveSpeed: 150,
+    showSensors: true,
+    setShowSensors: (showSensors) => set({ showSensors }),
     // No referee yet; the rule set follows the field edition (CLAUDE.md R9).
     setFieldEdition: (edition) =>
       reinit({ ...get().config, fieldEdition: edition, ruleSet: edition }),
