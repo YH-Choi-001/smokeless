@@ -14,7 +14,10 @@ export type ToSimMessage =
   | { type: 'deployRobot'; slot: number; pose: RobotPose }
   | { type: 'benchRobot'; slot: number }
   | { type: 'placeRobot'; slot: number; pose: RobotPose }
-  | { type: 'setRobotCommand'; slot: number; command: RobotCommand };
+  | { type: 'setRobotCommand'; slot: number; command: RobotCommand }
+  /** A robot program now drives this slot through the shared lockstep buffer. */
+  | { type: 'attachProgram'; slot: number; sab: SharedArrayBuffer }
+  | { type: 'detachProgram'; slot: number };
 
 /** Events detected by the physics layer (not referee decisions). */
 export type SimEvent =
@@ -26,4 +29,6 @@ export type FromSimMessage =
   | { type: 'ready'; config: SimConfig }
   | { type: 'snapshot'; buffer: Float32Array }
   | { type: 'events'; events: SimEvent[] }
+  /** A program has not yielded within the wall-clock budget (e.g. an infinite loop). */
+  | { type: 'programResponsiveness'; slot: number; unresponsive: boolean }
   | { type: 'error'; message: string };
