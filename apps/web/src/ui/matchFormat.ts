@@ -9,7 +9,9 @@ export function formatClock(seconds: number): string {
 }
 
 /** The clock as shown: counting down with timers, counting up without. */
-export function displayClock(match: MatchState): string {
+export function displayClock(
+  match: Pick<MatchState, 'config' | 'phase' | 'clockS' | 'breakS'>,
+): string {
   const { config, phase } = match;
   if (phase === 'halftime') {
     return config.useTimers

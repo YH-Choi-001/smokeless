@@ -15,7 +15,8 @@ import {
   type Group,
   type Mesh,
 } from 'three';
-import { simClient } from '../sim/simClient';
+import { useReplay } from '../replay/player';
+import { frames } from '../sim/frames';
 import { useAppStore } from '../state/store';
 import { TEAM_COLORS } from '../ui/matchFormat';
 import { SensorOverlay } from './SensorOverlay';
@@ -38,8 +39,14 @@ export function Robots({ ball, ruleSet }: { ball: BallType; ruleSet: RuleSet }) 
 }
 
 function RobotMesh({ slot, geometry }: { slot: number; geometry: RobotGeometry }) {
-  const showSensors = useAppStore((s) => s.showSensors && s.selectedSlot === slot);
-  const team = useAppStore((s) => (s.mode === 'competition' ? s.matchConfig.teams[slot] : null));
+  const replaying = useReplay((s) => s.active);
+  // Sensor data is not recorded in replays.
+  const showSensors = useAppStore((s) => s.showSensors && s.selectedSlot === slot) && !replaying;
+  const liveTeam = useAppStore((s) =>
+    s.mode === 'competition' ? s.matchConfig.teams[slot] : null,
+  );
+  const replayTeam = useReplay((s) => s.header?.matchConfig?.teams[slot] ?? null);
+  const team = replaying ? replayTeam : liveTeam;
   const group = useRef<Group>(null);
   const plunger = useRef<Mesh>(null);
   const drum = useRef<Mesh>(null);
@@ -52,7 +59,7 @@ function RobotMesh({ slot, geometry }: { slot: number; geometry: RobotGeometry }
 
   useFrame((_, delta) => {
     const g = group.current;
-    const snap = simClient.latest;
+    const snap = frames().latest;
     if (!g || !snap) return;
     const base = robotOffset(slot);
     const present = snap[base + RobotField.present] === 1;

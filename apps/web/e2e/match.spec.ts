@@ -80,5 +80,25 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   await expect.poll(() => robot(page, 0).then((r) => r.x)).toBeGreaterThan(0);
   await page.screenshot({ path: `${SHOTS}/match-second-half-2d.png` });
 
+  // Full time: the record and the match's replay are saved, and can be watched from History.
+  await panel.getByRole('button', { name: 'End half' }).click();
+  await expect(board).toContainText('Full time');
+  await expect(panel).toContainText('Match record and replay saved', { timeout: 10_000 });
+  await page.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'Match history' });
+  await expect(history).toContainText('Home 1 – 0 Away');
+  await history.getByRole('button', { name: '▶ Watch' }).first().click();
+  await expect(page.getByRole('region', { name: 'Replay' })).toBeVisible();
+  // The goal the human referee called is a marker on the timeline.
+  await expect(
+    page.getByRole('region', { name: 'Replay' }).getByRole('button', { name: 'Jump to Goal home' }),
+  ).toHaveCount(1);
+  // The scoreboard shows the recorded match: 0 – 0 at the start of the replay.
+  await expect(board).toContainText('REPLAY');
+  await expect(page.getByTestId('score')).toHaveText('0 – 0');
+  await page.screenshot({ path: `${SHOTS}/match-replay-2d.png` });
+  await page.getByRole('button', { name: 'Exit replay' }).click();
+  await expect(page.getByTestId('score')).toHaveText('1 – 0');
+
   expect(errors).toEqual([]);
 });

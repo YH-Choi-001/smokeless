@@ -14,13 +14,18 @@ import {
   type SimEvent,
   type Team,
 } from '@rcj/protocol';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isCompiled, useProgramStore } from '../programs/programStore';
+import { useReplay } from '../replay/player';
+import { canReplay, sessionReplay } from '../replay/recorder';
+import { CAMERA_PRESETS, useCamera } from '../scene/cameraStore';
 import { simClient } from '../sim/simClient';
 import { useAppStore, type AppMode, type ViewMode } from '../state/store';
+import { exportWorkspace, importWorkspace } from '../storage/workspace';
+import { useHistory } from './HistoryPanel';
 import { MatchPanel } from './MatchPanel';
 
-const SPEEDS = [0.25, 0.5, 1, 2, 4];
+const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
 export function ControlPanel() {
   const s = useAppStore();
@@ -58,7 +63,7 @@ export function ControlPanel() {
           <CodeToggle />
         </div>
         <p className="text-xs text-neutral-400">
-          Phase 6 · {s.mode} mode · <SimClock />
+          Phase 7 · {s.mode} mode · <SimClock />
         </p>
       </header>
 
@@ -120,7 +125,11 @@ export function ControlPanel() {
         />
       </Row>
 
+      <CameraRow view={s.view} />
+
       <SimControls />
+
+      <ReplayRow />
 
       <RobotsSection />
 
@@ -177,6 +186,7 @@ export function ControlPanel() {
           ))}
         </ul>
       </div>
+      <FilesRow />
     </aside>
   );
 }
@@ -197,6 +207,7 @@ function SimControls() {
   const pending = slots.flatMap((p, i) => (deployed[i] && !isCompiled(p) ? [i] : []));
   const compiling = compilingAll || slots.some((p) => p.status === 'compiling');
   const canRun = pending.length === 0 && !compiling;
+  const actual = useActualSpeed(running);
 
   let status = '';
   if (compiling) {
@@ -207,6 +218,8 @@ function SimControls() {
   } else if (notice) status = notice;
   else if (pending.length > 0) {
     status = `${pending.map((i) => `R${i + 1}`).join(', ')} need${pending.length === 1 ? 's' : ''} compiling before the simulation can run`;
+  } else if (running && actual !== null && actual < 0.85 * speed) {
+    status = `Running at ${actual.toFixed(actual < 1 ? 2 : 1)}×: this computer cannot keep up with ${speed}×`;
   }
 
   return (
@@ -249,6 +262,155 @@ function SimControls() {
           aria-label="Simulation status"
         >
           {status}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Sim seconds per wall-clock second over the last ~2 s (null until measured). */
+function useActualSpeed(running: boolean): number | null {
+  const [actual, setActual] = useState<number | null>(null);
+  const samples = useRef<{ wall: number; sim: number }[]>([]);
+  useEffect(() => {
+    samples.current = [];
+    setActual(null);
+    if (!running) return;
+    const id = setInterval(() => {
+      const sim = simClient.latest?.[SnapshotIndex.simTime];
+      if (sim === undefined) return;
+      const list = samples.current;
+      list.push({ wall: performance.now(), sim });
+      while (list.length > 5) list.shift();
+      if (list.length < 5) return;
+      const a = list[0]!;
+      const b = list[list.length - 1]!;
+      setActual((b.sim - a.sim) / ((b.wall - a.wall) / 1000));
+    }, 500);
+    return () => clearInterval(id);
+  }, [running]);
+  return actual;
+}
+
+/** 3D camera presets; in 2D, "Fit" undoes panning and zooming. */
+function CameraRow({ view }: { view: ViewMode }) {
+  const preset = useCamera((s) => s.preset);
+  const setPreset = useCamera((s) => s.setPreset);
+  return (
+    <Row label="Camera">
+      {view === '3d' ? (
+        <div role="group" aria-label="Camera" className="flex flex-wrap gap-1">
+          {CAMERA_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              className={`rounded px-1.5 py-0.5 text-xs ${preset === p.id ? 'bg-emerald-600 text-white' : 'bg-neutral-800 hover:bg-neutral-700'}`}
+              onClick={() => setPreset(p.id)}
+              title={p.title}
+              aria-pressed={preset === p.id}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex">
+          <Button onClick={() => setPreset(preset)} title="Fit the field in the view">
+            Fit
+          </Button>
+        </div>
+      )}
+    </Row>
+  );
+}
+
+/** Watch what just happened again (the flight recorder keeps the last 30 minutes). */
+function ReplayRow() {
+  const active = useReplay((s) => s.active);
+  // Re-render every second so the buttons enable once there is something recorded.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const open = (lastS: number | null) => {
+    const replay = sessionReplay();
+    if (!replay) return;
+    useAppStore.getState().setRunning(false);
+    const r = useReplay.getState();
+    r.open(replay, { play: lastS !== null });
+    if (lastS !== null) r.seek(useReplay.getState().end - lastS);
+  };
+  return (
+    <Row label="Replay">
+      <div className="flex gap-1">
+        <Button
+          onClick={() => open(10)}
+          disabled={active || !canReplay()}
+          title="Replay the last 10 seconds"
+        >
+          Last 10 s
+        </Button>
+        <Button
+          onClick={() => open(null)}
+          disabled={active || !canReplay()}
+          title="Everything recorded since the field was set up (up to 30 min)"
+        >
+          Whole session
+        </Button>
+      </div>
+    </Row>
+  );
+}
+
+/** Workspace files and saved matches. */
+function FilesRow() {
+  const input = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  return (
+    <div className="space-y-1">
+      <Row label="Files">
+        <div className="flex gap-1">
+          <Button onClick={exportWorkspace} title="Download the four sketches and this setup">
+            Export
+          </Button>
+          <Button onClick={() => input.current?.click()} title="Load a workspace file">
+            Import
+          </Button>
+          <input
+            ref={input}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label="Import workspace file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              importWorkspace(file).then(
+                () =>
+                  setMessage({
+                    text: `Imported ${file.name}: compile before running`,
+                    error: false,
+                  }),
+                (err: unknown) =>
+                  setMessage({
+                    text: err instanceof Error ? err.message : String(err),
+                    error: true,
+                  }),
+              );
+            }}
+          />
+          <Button onClick={() => useHistory.getState().setOpen(true)} title="Saved matches">
+            History
+          </Button>
+        </div>
+      </Row>
+      {message ? (
+        <p
+          className={`text-xs ${message.error ? 'text-red-400' : 'text-neutral-400'}`}
+          aria-label="Files status"
+        >
+          {message.text}
         </p>
       ) : null}
     </div>
@@ -427,12 +589,18 @@ export function Row({
   );
 }
 
-export function Button(props: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
+export function Button(props: {
+  onClick: () => void;
+  disabled?: boolean;
+  title?: string;
+  children: ReactNode;
+}) {
   return (
     <button
       className="rounded bg-neutral-700 px-2 py-1 hover:bg-neutral-600 disabled:opacity-40"
       onClick={props.onClick}
       disabled={props.disabled}
+      title={props.title}
     >
       {props.children}
     </button>

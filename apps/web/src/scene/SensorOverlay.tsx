@@ -12,7 +12,7 @@ import {
   MeshBasicMaterial,
   type InstancedMesh,
 } from 'three';
-import { simClient } from '../sim/simClient';
+import { frames } from '../sim/frames';
 
 const IR_COUNT = 12;
 const IR_RADIUS = ROBOT_PROFILE.irRing.circleDiameter / 2;
@@ -56,7 +56,7 @@ export function SensorOverlay({ slot }: { slot: number }) {
   }, []);
 
   useFrame(() => {
-    const snap = simClient.latest;
+    const snap = frames().latest;
     if (!snap) return;
     const base = sensorOffset(slot);
     const pos = geometry.getAttribute('position') as Float32BufferAttribute;

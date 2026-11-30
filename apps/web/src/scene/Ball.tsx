@@ -3,7 +3,7 @@ import { SnapshotIndex, type BallType } from '@rcj/protocol';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, Quaternion, SRGBColorSpace, type Mesh } from 'three';
-import { simClient } from '../sim/simClient';
+import { frames } from '../sim/frames';
 
 const qPrev = new Quaternion();
 const qNext = new Quaternion();
@@ -17,10 +17,11 @@ export function Ball({ type }: { type: BallType }) {
 
   useFrame(() => {
     const mesh = ref.current;
-    const next = simClient.latest;
+    const source = frames();
+    const next = source.latest;
     if (!mesh || !next) return;
-    const prev = simClient.previous ?? next;
-    const alpha = Math.min(1, (performance.now() - simClient.latestAt) / simClient.interval);
+    const prev = source.previous ?? next;
+    const alpha = Math.min(1, (performance.now() - source.latestAt) / source.interval);
     const p = SnapshotIndex.ballPos;
     const q = SnapshotIndex.ballQuat;
     mesh.position.set(

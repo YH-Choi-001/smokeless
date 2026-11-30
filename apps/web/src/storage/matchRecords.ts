@@ -1,27 +1,16 @@
-import { ROBOT_SLOTS, type MatchState, type RefereeSnapshot } from '@rcj/protocol';
+import {
+  ROBOT_SLOTS,
+  encodeReplayFile,
+  type MatchRecord,
+  type MatchState,
+  type RefereeSnapshot,
+} from '@rcj/protocol';
 import { finalScore } from '@rcj/referee';
 import { useProgramStore } from '../programs/programStore';
+import type { Replay } from '../replay/player';
+import { matchReplay } from '../replay/recorder';
 import { onMatchFinished, useAppStore } from '../state/store';
-import { rcjDb } from './sketchStore';
-
-/**
- * Self-contained, versioned match record (CLAUDE.md §2, principle 7; §2.1): enough to identify
- * and replay the match, ready to upload to a future records server unchanged.
- */
-export interface MatchRecord {
-  schemaVersion: 1;
-  finishedAt: string;
-  simConfig: ReturnType<typeof useAppStore.getState>['config'];
-  matchConfig: MatchState['config'];
-  refereeMode: RefereeSnapshot['mode'];
-  score: MatchState['score'];
-  /** Score for the result (2026 rules trim it to a 10-goal difference). */
-  result: MatchState['score'];
-  endReason?: string;
-  /** SHA-256 of each team robot's compiled sketch. */
-  sketches: { slot: number; team: string; sha256: string | null }[];
-  log: RefereeSnapshot['log'];
-}
+import { storage } from './localStorage';
 
 let lastRecord: MatchRecord | null = null;
 
@@ -34,6 +23,10 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Self-contained, versioned match record (CLAUDE.md §2 principle 7, §2.1; schema in
+ * @rcj/protocol): enough to identify the match, ready to upload to a future records server.
+ */
 async function buildRecord(match: MatchState, referee: RefereeSnapshot): Promise<MatchRecord> {
   const { config } = useAppStore.getState();
   const { slots } = useProgramStore.getState();
@@ -58,20 +51,41 @@ async function buildRecord(match: MatchState, referee: RefereeSnapshot): Promise
   };
 }
 
-/** Saves the record locally (IndexedDB) and offers it as a JSON download. */
-export function downloadMatchRecord(record: MatchRecord): void {
-  const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
+/** Offers a value as a JSON file download. */
+export function downloadJson(value: unknown, filename: string): void {
+  const blob = new Blob([JSON.stringify(value, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `match-${record.finishedAt.replace(/[:.]/g, '-')}.json`;
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+const stamp = (iso: string) => iso.replace(/[:.]/g, '-');
+
+export function downloadMatchRecord(record: MatchRecord): void {
+  downloadJson(record, `match-${stamp(record.finishedAt)}.json`);
+}
+
+export function downloadReplay(replay: Replay): void {
+  downloadJson(
+    encodeReplayFile(replay.header, replay.frames),
+    `replay-${stamp(replay.header.createdAt)}.json`,
+  );
+}
+
+export function matchTitle(record: MatchRecord): string {
+  const { score } = record;
+  return `${record.simConfig.ruleSet} rules · home ${score.home} – ${score.away} away`;
 }
 
 onMatchFinished((match, referee) => {
   void buildRecord(match, referee).then(async (record) => {
     lastRecord = record;
-    await rcjDb.matches.add({ ...record });
-    useAppStore.setState({ matchNotice: 'Match record saved' });
+    const replay = matchReplay(matchTitle(record));
+    await storage.addMatch(record, replay);
+    useAppStore.setState({
+      matchNotice: replay ? 'Match record and replay saved' : 'Match record saved',
+    });
   });
 });

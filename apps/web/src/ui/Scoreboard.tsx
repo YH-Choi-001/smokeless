@@ -1,11 +1,20 @@
+import type { MatchState } from '@rcj/protocol';
+import { useReplay } from '../replay/player';
 import { useAppStore } from '../state/store';
 import { PHASE_LABEL, TEAM_COLORS, displayClock } from './matchFormat';
 
-/** Match scoreboard over the field (competition mode). */
+/** Match scoreboard over the field (competition mode, or a match replay). */
 export function Scoreboard() {
-  const match = useAppStore((s) => s.match);
+  const liveMatch = useAppStore((s) => s.match);
   const mode = useAppStore((s) => s.mode);
-  if (mode !== 'competition' || !match) return null;
+  const replaying = useReplay((s) => s.active);
+  const replayMatch = useReplay((s) => s.match);
+  const replayConfig = useReplay((s) => s.header?.matchConfig ?? null);
+  let match: Pick<MatchState, 'phase' | 'half' | 'clockS' | 'breakS' | 'score' | 'config'> | null;
+  if (replaying)
+    match = replayMatch && replayConfig ? { ...replayMatch, config: replayConfig } : null;
+  else match = mode === 'competition' ? liveMatch : null;
+  if (!match) return null;
   const half = match.phase === 'halftime' ? 'Break' : match.half === 1 ? '1st half' : '2nd half';
   return (
     <div
@@ -20,6 +29,7 @@ export function Scoreboard() {
         <span style={{ color: TEAM_COLORS.away }}>AWAY</span>
       </div>
       <div className="text-xs text-neutral-300 tabular-nums">
+        {replaying ? <span className="mr-1 font-semibold text-rose-400">REPLAY</span> : null}
         {PHASE_LABEL[match.phase]} · {half} ·{' '}
         <span data-testid="match-clock">{displayClock(match)}</span>
       </div>

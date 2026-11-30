@@ -1,7 +1,10 @@
 import { useKeyboardDriver } from './input/useKeyboardDriver';
+import './replay/recorder';
 import './storage/matchRecords';
 import { FieldScene } from './scene/FieldScene';
 import { ControlPanel } from './ui/ControlPanel';
+import { HistoryPanel } from './ui/HistoryPanel';
+import { ReplayBar } from './ui/ReplayBar';
 import { Scoreboard } from './ui/Scoreboard';
 import { CodePanel } from './ui/code/CodePanel';
 
@@ -13,6 +16,8 @@ export function App() {
       <ControlPanel />
       <Scoreboard />
       <CodePanel />
+      <ReplayBar />
+      <HistoryPanel />
     </div>
   );
 }

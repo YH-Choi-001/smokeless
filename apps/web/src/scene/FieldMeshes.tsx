@@ -9,6 +9,7 @@ import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { RobotField, robotOffset } from '@rcj/protocol';
+import { useReplay } from '../replay/player';
 import { simClient } from '../sim/simClient';
 import { useAppStore } from '../state/store';
 import { createCarpetTexture } from './carpetTexture';
@@ -51,6 +52,8 @@ function Carpet({ field }: { field: FieldGeometry }) {
   // Shift + double-click moves the selected robot there, keeping its heading.
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // A replay is only watched.
+    if (useReplay.getState().active) return;
     // In a match, only the human referee moves things (human mode, R6).
     const app = useAppStore.getState();
     if (app.mode === 'competition') {

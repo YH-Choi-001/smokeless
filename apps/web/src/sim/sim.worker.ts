@@ -16,6 +16,7 @@ import {
   initialRefereeState,
   kickoffPlacements,
   reduceMatch,
+  refereeOnHumanGoal,
   refereeOnKickoff,
   stepReferee,
   type RefereeOutput,
@@ -372,6 +373,16 @@ async function handle(msg: ToSimMessage): Promise<void> {
       humanCall(msg.call);
       return;
     case 'matchEvent':
+      // A goal from the panel is a referee decision too (match record, replay markers).
+      if (msg.event.type === 'goal' && match && referee && world) {
+        referee = refereeOnHumanGoal(
+          referee,
+          world.simTime,
+          match,
+          msg.event.team,
+          world.config.ruleSet,
+        );
+      }
       dispatchMatch(msg.event);
       return;
     case 'detachProgram': {

@@ -68,6 +68,14 @@ interface AppState {
   /** A call by the human referee (human mode). */
   refereeCall(call: HumanCall): void;
   setShowSensors(show: boolean): void;
+  /** Applies an imported workspace's setup: rebuilds the world; programs stop. */
+  applySetup(setup: {
+    mode: AppMode;
+    config: SimConfig;
+    matchConfig: MatchConfig;
+    refereeMode: RefereeMode;
+    deployed: boolean[];
+  }): void;
   setMode(mode: AppMode): void;
   setTeam(slot: number, team: Team | null): void;
   updateMatchConfig(patch: Partial<MatchConfig>): void;
@@ -125,6 +133,29 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
     refereeCall: (call) => simClient.send({ type: 'refereeCall', call }),
     setShowSensors: (showSensors) => set({ showSensors }),
+
+    applySetup: ({ mode, config, matchConfig, refereeMode, deployed: given }) => {
+      programRuntime.stopAll();
+      // In a match the robots on the field are exactly the team members.
+      const deployed =
+        mode === 'competition'
+          ? matchConfig.teams.map((t) => t !== null)
+          : given.slice(0, ROBOT_SLOTS);
+      set({
+        mode,
+        config,
+        matchConfig,
+        refereeMode,
+        deployed,
+        match: null,
+        referee: null,
+        events: [],
+        matchNotice: '',
+      });
+      simClient.send({ type: 'init', config, robots: placements(deployed) });
+      simClient.send({ type: 'setMatch', config: mode === 'competition' ? matchConfig : null });
+      simClient.send({ type: 'setRefereeMode', mode: refereeMode });
+    },
 
     setMode: (mode) => {
       if (mode === get().mode) return;

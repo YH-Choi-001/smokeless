@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { compilerClient } from '../compile/compilerClient';
 import { simClient } from '../sim/simClient';
 import { useAppStore } from '../state/store';
-import { sketchStore } from '../storage/sketchStore';
+import { storage } from '../storage/localStorage';
 import { defaultSketch } from './defaultSketch';
 import { programRuntime } from './programRuntime';
 
@@ -220,13 +220,13 @@ function scheduleSave(slot: number, source: string): void {
   clearTimeout(saveTimers.get(slot));
   saveTimers.set(
     slot,
-    setTimeout(() => void sketchStore.save(slot, source), 500),
+    setTimeout(() => void storage.saveSketch(slot, source), 500),
   );
 }
 
 // Load saved sketches.
 for (let slot = 0; slot < ROBOT_SLOTS; slot++) {
-  void sketchStore.load(slot).then((source) => {
+  void storage.loadSketch(slot).then((source) => {
     if (source !== null) patchSlot(slot, { source });
   });
 }
