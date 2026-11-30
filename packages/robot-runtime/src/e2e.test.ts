@@ -8,7 +8,7 @@ import {
   sensorFrameIndex,
   simYawToStudentDeg,
 } from '@rcj/protocol';
-import { SimWorld, commandFromActuators, writeSensorFrame } from '@rcj/sim-core';
+import { SimWorld, applyActuatorFrame, writeSensorFrame } from '@rcj/sim-core';
 import { describe, expect, it } from 'vitest';
 import { StopSignal } from './channel';
 import { DirectChannel } from './direct';
@@ -22,19 +22,24 @@ async function build(source: string): Promise<WebAssembly.Module> {
   return WebAssembly.compile(r.wasm! as BufferSource);
 }
 
+interface Scene {
+  robot?: { x: number; z: number; yaw: number };
+  ball?: { x: number; z: number };
+}
+
 /** Runs a sketch on robot slot 0 for `seconds` of sim time, headless and single-threaded. */
-async function runSketch(source: string, seconds: number) {
+async function runSketch(source: string, seconds: number, scene: Scene = {}) {
   const module = await build(source);
   const world = await SimWorld.create(defaultSimConfig({ fieldEdition: '2026' }));
-  world.placeBall(0.9, 0.7);
-  world.deployRobot(0, { x: -0.9, z: 0, yaw: 0 });
+  world.placeBall(scene.ball?.x ?? 0.9, scene.ball?.z ?? 0.7);
+  world.deployRobot(0, scene.robot ?? { x: -0.9, z: 0, yaw: 0 });
   const sensors = new Float64Array(SensorFrame.LENGTH);
   const actuators = initialActuatorFrame();
   const channel = new DirectChannel(
     {
       simTimeUs: () => world.simTimeUs,
       step: () => {
-        world.setRobotCommand(0, commandFromActuators(actuators));
+        applyActuatorFrame(world, 0, actuators);
         world.step();
       },
       readSensor: (kind, index) => {
@@ -56,6 +61,9 @@ async function runSketch(source: string, seconds: number) {
     outcome,
     serial: channel.serialText(),
     pose: world.robotPose(0)!,
+    ball: world.ballPosition(),
+    halfWidth: world.field.spec.playWidth / 2,
+    inner: { x: world.field.innerLength / 2, z: world.field.innerWidth / 2 },
     simTime: world.simTime,
     actuators: Array.from(actuators),
   };
@@ -158,6 +166,81 @@ describe('robot programs end to end (compile → WASM → lockstep → physics)'
       const r = await runSketch(sketch, 1);
       expect(r.outcome.kind).toBe('crashed');
       if (r.outcome.kind === 'crashed') expect(r.outcome.message).toMatch(reason);
+    },
+  );
+
+  it('chases the ball with the IR ring until it is captured', { timeout: 60_000 }, async () => {
+    const r = await runSketch(
+      `#include <Jason.h>
+       bool reported = false;
+       void setup() { robot.begin(); robot.reset_heading(); }
+       void loop() {
+         int angle = robot.get_ir_ball_angle();
+         if (angle == 361) { robot.rect_ctrl(0, 0, 0); return; }
+         bool captured = robot.get_ir_avg_val() > 70;
+         if (captured && !reported) {
+           reported = true;
+           Serial.print("captured at ");
+           Serial.println(angle);
+         }
+         // Keep following: gently once captured.
+         robot.polar_ctrl(angle, captured ? 50 : 110, robot.get_rotation_spd());
+       }`,
+      4,
+      { robot: { x: -0.6, z: 0, yaw: 0 }, ball: { x: 0.2, z: 0.35 } },
+    );
+    expect(r.serial).toMatch(/^captured at \d+\r\n$/);
+    // Still with the ball at the end.
+    expect(Math.hypot(r.ball.x - r.pose.x, r.ball.z - r.pose.z)).toBeLessThan(0.2);
+  });
+
+  it(
+    'stops at the white line using analogRead (10-bit, threshold 512)',
+    { timeout: 60_000 },
+    async () => {
+      const r = await runSketch(
+        `#include <Jason.h>
+       bool onLine() {
+         for (int ch = 0; ch < 32; ch++) if (analogRead(ch) >= 512) return true;
+         return false;
+       }
+       void setup() { robot.begin(); }
+       void loop() {
+         if (onLine()) { robot.rect_ctrl(0, 0, 0); Serial.println("line"); delay(100000); }
+         robot.rect_ctrl(0, 120, 0);
+       }`,
+        3,
+        { robot: { x: 0.3, z: 0.1, yaw: -Math.PI / 2 } }, // facing +Z, towards the side line
+      );
+      expect(r.serial).toBe('line\r\n');
+      // Stopped before leaving the field: centre still inside the line, past the start.
+      expect(r.pose.z).toBeGreaterThan(0.5);
+      expect(r.pose.z).toBeLessThan(r.halfWidth);
+    },
+  );
+
+  it(
+    'positions itself with Jason move_to() using ultrasonics and the gyro',
+    { timeout: 60_000 },
+    async () => {
+      const r = await runSketch(
+        `#include <Jason.h>
+       bool reported = false;
+       void setup() { robot.begin(); robot.reset_heading(); }
+       void loop() {
+         // As in real Jason code: call move_to() every loop; it brakes and corrects overshoot.
+         if (robot.move_to(left, 40, back, 30) && !reported) {
+           reported = true;
+           Serial.println("arrived");
+         }
+       }`,
+        8,
+        { robot: { x: 0, z: 0, yaw: 0 } },
+      );
+      expect(r.serial).toBe('arrived\r\n');
+      // Facing +X: left sensor reads the −Z wall, back sensor the −X wall (7 cm from centre).
+      expect(Math.abs(r.pose.z - (-r.inner.z + 0.07 + 0.4))).toBeLessThan(0.03);
+      expect(Math.abs(r.pose.x - (-r.inner.x + 0.07 + 0.3))).toBeLessThan(0.03);
     },
   );
 
