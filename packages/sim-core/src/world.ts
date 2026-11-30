@@ -7,22 +7,31 @@ import RAPIER, {
 import {
   BALL_ROLLING_RESISTANCE,
   GRAVITY,
-  PHYSICS_MATERIALS,
+  ROBOT_PROFILE,
   buildFieldGeometry,
+  buildRobotGeometry,
   getBallSpec,
   getFieldSpec,
   type BallSpec,
   type ColliderTag,
   type FieldGeometry,
+  type RobotGeometry,
   type SolidPrimitive,
 } from '@rcj/field-specs';
 import {
+  ROBOT_SLOTS,
+  RobotField,
   SNAPSHOT_LENGTH,
   SimConfigSchema,
   SnapshotIndex,
+  robotOffset,
+  type RobotCommand,
+  type RobotPlacement,
+  type RobotPose,
   type SimConfig,
   type SimEvent,
 } from '@rcj/protocol';
+import { SimRobot, applyMaterial, localToWorld, worldToLocal } from './robot';
 
 let initPromise: Promise<void> | null = null;
 
@@ -46,6 +55,8 @@ export class SimWorld {
   readonly config: SimConfig;
   readonly field: FieldGeometry;
   readonly ball: BallSpec;
+  /** Robot shape for this ball and rule set (capture-zone limits differ per rule set). */
+  readonly robotGeometry: RobotGeometry;
   /** Fixed physics timestep (s). */
   readonly dt: number;
 
@@ -55,17 +66,21 @@ export class SimWorld {
   private readonly ballCollider: Collider;
   private readonly carpetColliders: Collider[] = [];
   private readonly tags = new Map<number, ColliderTag>();
+  private readonly robots: (SimRobot | null)[] = Array.from({ length: ROBOT_SLOTS }, () => null);
   private _stepIndex = 0;
 
-  static async create(config: SimConfig): Promise<SimWorld> {
+  static async create(config: SimConfig, robots: RobotPlacement[] = []): Promise<SimWorld> {
     await initPhysics();
-    return new SimWorld(SimConfigSchema.parse(config));
+    const world = new SimWorld(SimConfigSchema.parse(config));
+    for (const r of robots) world.deployRobot(r.slot, r.pose);
+    return world;
   }
 
   private constructor(config: SimConfig) {
     this.config = config;
     this.field = buildFieldGeometry(getFieldSpec(config.fieldEdition));
     this.ball = getBallSpec(config.ballType);
+    this.robotGeometry = buildRobotGeometry(this.ball, config.ruleSet);
     this.dt = 1 / config.physicsHz;
 
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
@@ -75,16 +90,16 @@ export class SimWorld {
     for (const solid of this.field.solids) this.addStatic(solid);
 
     const r = this.ball.diameter / 2;
-    const ballMat = PHYSICS_MATERIALS.ball;
     this.ballBody = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(0, r, 0).setCcdEnabled(true),
     );
     this.ballCollider = this.world.createCollider(
-      RAPIER.ColliderDesc.ball(r)
-        .setMass(this.ball.mass)
-        .setFriction(ballMat.friction)
-        .setRestitution(ballMat.restitution)
-        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+      applyMaterial(
+        RAPIER.ColliderDesc.ball(r)
+          .setMass(this.ball.mass)
+          .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+        'ball',
+      ),
       this.ballBody,
     );
   }
@@ -103,11 +118,17 @@ export class SimWorld {
 
   /** Advances one fixed step and returns the physics events it produced. */
   step(): SimEvent[] {
+    const out: SimEvent[] = [];
+    for (const robot of this.robots) {
+      if (!robot) continue;
+      robot.applyDrive(this.dt);
+      this.applyKicker(robot, out);
+      this.applyDribbler(robot);
+    }
     this.applyRollingResistance();
     this.world.step(this.events);
     this._stepIndex++;
 
-    const out: SimEvent[] = [];
     const ballHandle = this.ballCollider.handle;
     this.events.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
@@ -161,6 +182,162 @@ export class SimWorld {
     return { x: v.x, y: v.y, z: v.z };
   }
 
+  // ---- Robots -------------------------------------------------------------------------------
+
+  deployRobot(slot: number, pose: RobotPose): void {
+    checkSlot(slot);
+    if (this.robots[slot]) {
+      this.robots[slot]!.setPose(pose);
+      return;
+    }
+    this.robots[slot] = new SimRobot(this.world, this.robotGeometry, slot, pose);
+  }
+
+  benchRobot(slot: number): void {
+    checkSlot(slot);
+    this.robots[slot]?.dispose(this.world);
+    this.robots[slot] = null;
+  }
+
+  placeRobot(slot: number, pose: RobotPose): void {
+    this.robot(slot)?.setPose(pose);
+  }
+
+  setRobotCommand(slot: number, command: RobotCommand): void {
+    const robot = this.robot(slot);
+    if (robot) robot.command = command;
+  }
+
+  /** Pose (x, y, z, yaw) of a deployed robot, or null. */
+  robotPose(slot: number): (RobotPose & { y: number }) | null {
+    return this.robot(slot)?.pose() ?? null;
+  }
+
+  robotVelocity(slot: number): { x: number; z: number; yawRate: number } | null {
+    const robot = this.robot(slot);
+    if (!robot) return null;
+    const v = robot.body.linvel();
+    return { x: v.x, z: v.z, yawRate: robot.body.angvel().y };
+  }
+
+  /** Ball centre in a robot's local frame (x = front, z = right), or null. */
+  ballInRobotFrame(slot: number): { x: number; y: number; z: number } | null {
+    const pose = this.robotPose(slot);
+    if (!pose) return null;
+    const b = this.ballBody.translation();
+    const l = worldToLocal(pose.yaw, b.x - pose.x, b.z - pose.z);
+    return { x: l.x, y: b.y - pose.y, z: l.z };
+  }
+
+  deployedSlots(): number[] {
+    return this.robots.flatMap((r, i) => (r ? [i] : []));
+  }
+
+  private robot(slot: number): SimRobot | null {
+    checkSlot(slot);
+    return this.robots[slot] ?? null;
+  }
+
+  /**
+   * Fires on the rising edge of the kicker command once recharged (A21). If the ball is in front
+   * of the plunger, its forward speed relative to the robot is raised by impulse / ball mass
+   * (a solenoid delivers roughly fixed momentum); the robot takes the recoil.
+   */
+  private applyKicker(robot: SimRobot, out: SimEvent[]): void {
+    const firing = robot.command.kicker && !robot.prevKicker;
+    robot.prevKicker = robot.command.kicker;
+    if (!firing || this.simTime - robot.lastKickTime < ROBOT_PROFILE.kicker.rechargeTime) return;
+    robot.lastKickTime = this.simTime;
+
+    const local = this.ballInRobotFrame(robot.slot)!;
+    const { restX, stroke, halfWidth } = robot.geometry.kicker;
+    const rear = local.x - this.ballRadius;
+    const inReach =
+      rear >= restX - 0.005 &&
+      rear <= restX + stroke &&
+      Math.abs(local.z) <= halfWidth &&
+      local.y <= this.ballRadius + 0.01;
+    if (!inReach) return;
+
+    const yaw = robot.yaw;
+    const fwd = localToWorld(yaw, 1, 0);
+    const b = this.ballBody.translation();
+    const vb = this.ballBody.linvel();
+    const vr = robot.pointVelocity(b.x, b.z);
+    const target = vr.x * fwd.x + vr.z * fwd.z + ROBOT_PROFILE.kicker.impulse / this.ball.mass;
+    const current = vb.x * fwd.x + vb.z * fwd.z;
+    if (target <= current) return;
+    const j = this.ball.mass * (target - current);
+    this.ballBody.applyImpulse({ x: fwd.x * j, y: 0, z: fwd.z * j }, true);
+    robot.body.applyImpulseAtPoint({ x: -fwd.x * j, y: 0, z: -fwd.z * j }, b, true);
+    out.push({ kind: 'kick', slot: robot.slot, simTime: this.simTime });
+  }
+
+  /**
+   * Dribbler drum friction (A9, A22). Rapier treats the drum as a frictionless surface; here we
+   * apply friction against the *moving* drum surface: the drum surface at the contact moves
+   * back-and-down (backspin on the ball) at a speed ∝ the dribbler command, plus the robot's
+   * own velocity. The impulse removes the tangential slip, capped by μ·N.
+   */
+  private applyDribbler(robot: SimRobot): void {
+    let normalImpulse = 0;
+    let touching = false;
+    this.world.contactPair(robot.drum, this.ballCollider, (manifold) => {
+      for (let i = 0; i < manifold.numContacts(); i++) {
+        if (manifold.contactDist(i) <= 0.001) touching = true;
+        normalImpulse += manifold.contactImpulse(i);
+      }
+    });
+    if (!touching) return;
+
+    const { dribbler: cfg } = ROBOT_PROFILE;
+    const pose = robot.pose();
+    const yaw = pose.yaw;
+    const d = robot.geometry.drum;
+    const dc = localToWorld(yaw, d.center.x, d.center.z);
+    const drumCenter = { x: pose.x + dc.x, y: pose.y + d.center.y, z: pose.z + dc.z };
+    const b = this.ballBody.translation();
+    // Contact normal from drum axis to ball centre (ignore the axial component).
+    const axis = localToWorld(yaw, 0, 1);
+    const axisW = { x: axis.x, y: 0, z: axis.z };
+    let n = { x: b.x - drumCenter.x, y: b.y - drumCenter.y, z: b.z - drumCenter.z };
+    const along = n.x * axisW.x + n.z * axisW.z;
+    n = normalize({ x: n.x - along * axisW.x, y: n.y, z: n.z - along * axisW.z });
+    const contact = {
+      x: drumCenter.x + n.x * d.radius + along * axisW.x,
+      y: drumCenter.y + n.y * d.radius,
+      z: drumCenter.z + n.z * d.radius + along * axisW.z,
+    };
+    // Backspin direction of the drum surface: n × axis (see docs/robot-api.md §1, Dribbler).
+    const t = cross(n, axisW);
+    const surfaceSpeed = clamp01(robot.command.dribbler / 255) * cfg.maxSurfaceSpeed;
+    const vr = robot.pointVelocity(contact.x, contact.z);
+    const vDrum = {
+      x: vr.x + t.x * surfaceSpeed,
+      y: t.y * surfaceSpeed,
+      z: vr.z + t.z * surfaceSpeed,
+    };
+
+    const vb = this.ballBody.linvel();
+    const wb = this.ballBody.angvel();
+    const rc = { x: contact.x - b.x, y: contact.y - b.y, z: contact.z - b.z };
+    const spin = cross(wb, rc);
+    const vBall = { x: vb.x + spin.x, y: vb.y + spin.y, z: vb.z + spin.z };
+
+    let slip = { x: vDrum.x - vBall.x, y: vDrum.y - vBall.y, z: vDrum.z - vBall.z };
+    const sn = slip.x * n.x + slip.y * n.y + slip.z * n.z;
+    slip = { x: slip.x - sn * n.x, y: slip.y - sn * n.y, z: slip.z - sn * n.z };
+
+    // Effective mass of a solid sphere at its surface for tangential impulses: 2m/7.
+    const mEff = (2 * this.ball.mass) / 7;
+    let j = { x: mEff * slip.x, y: mEff * slip.y, z: mEff * slip.z };
+    const cap = cfg.mu * Math.max(normalImpulse, cfg.preloadN * this.dt);
+    const mag = Math.hypot(j.x, j.y, j.z);
+    if (mag > cap) j = { x: (j.x * cap) / mag, y: (j.y * cap) / mag, z: (j.z * cap) / mag };
+    this.ballBody.applyImpulseAtPoint(j, contact, true);
+    robot.body.applyImpulseAtPoint({ x: -j.x, y: -j.y, z: -j.z }, contact, true);
+  }
+
   /** Packs the renderer-facing state (layout: @rcj/protocol SnapshotIndex). */
   writeSnapshot(out: Float32Array = new Float32Array(SNAPSHOT_LENGTH)): Float32Array {
     const p = this.ballBody.translation();
@@ -171,6 +348,24 @@ export class SimWorld {
     out.set([p.x, p.y, p.z], SnapshotIndex.ballPos);
     out.set([q.x, q.y, q.z, q.w], SnapshotIndex.ballQuat);
     out.set([v.x, v.y, v.z], SnapshotIndex.ballLinVel);
+    for (let slot = 0; slot < ROBOT_SLOTS; slot++) {
+      const base = robotOffset(slot);
+      const robot = this.robots[slot];
+      if (!robot) {
+        out[base + RobotField.present] = 0;
+        continue;
+      }
+      const pose = robot.pose();
+      const rv = robot.body.linvel();
+      out[base + RobotField.present] = 1;
+      out[base + RobotField.x] = pose.x;
+      out[base + RobotField.y] = pose.y;
+      out[base + RobotField.z] = pose.z;
+      out[base + RobotField.yaw] = pose.yaw;
+      out[base + RobotField.kicker] = robot.command.kicker ? 1 : 0;
+      out[base + RobotField.dribbler] = clamp01(robot.command.dribbler / 255);
+      out[base + RobotField.speed] = Math.hypot(rv.x, rv.z);
+    }
     return out;
   }
 
@@ -180,7 +375,6 @@ export class SimWorld {
   }
 
   private addStatic(solid: SolidPrimitive): void {
-    const mat = PHYSICS_MATERIALS[solid.physics];
     let desc: RAPIER.ColliderDesc | null;
     if (solid.kind === 'box') {
       const { center: c, halfExtents: h } = solid;
@@ -191,7 +385,7 @@ export class SimWorld {
       );
     }
     if (!desc) throw new Error(`Could not build collider for ${solid.id}`);
-    desc.setFriction(mat.friction).setRestitution(mat.restitution);
+    applyMaterial(desc, solid.physics);
     if (solid.tag) desc.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     const collider = this.world.createCollider(desc);
     if (solid.tag) this.tags.set(collider.handle, solid.tag);
@@ -242,4 +436,25 @@ export class SimWorld {
     );
     return d < base ? rise * (1 - d / base) : 0;
   }
+}
+
+function checkSlot(slot: number): void {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= ROBOT_SLOTS) {
+    throw new Error(`Robot slot must be an integer in [0, ${ROBOT_SLOTS - 1}], got ${slot}`);
+  }
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+type V3 = { x: number; y: number; z: number };
+
+function cross(a: V3, b: V3): V3 {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+
+function normalize(v: V3): V3 {
+  const l = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / l, y: v.y / l, z: v.z / l };
 }
