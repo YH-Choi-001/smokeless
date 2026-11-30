@@ -78,6 +78,9 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   await expect(board).toContainText('2nd half');
   // Sides swap: home now attacks blue (−X), so R1 stands on the +X half.
   await expect.poll(() => robot(page, 0).then((r) => r.x)).toBeGreaterThan(0);
+  // Before each half's kick-off the gyros are zeroed facing the opponent: R1 now faces −X (blue)
+  // and reads ≈ 0°, not the ≈ 180° it would read from its first-half zero.
+  await expect(page.getByText(/gyro (35\d|[0-9])°/)).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/match-second-half-2d.png` });
 
   // Full time: the record and the match's replay are saved, and can be watched from History.

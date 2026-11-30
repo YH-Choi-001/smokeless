@@ -157,6 +157,25 @@ describe('MPU-6050', () => {
   });
 });
 
+describe('gyro zeroed to a direction', () => {
+  it('reads 0 facing the given direction, whatever the robot faces now', async () => {
+    const w = await make();
+    w.placeBall(0.9, 0.7);
+    // The robot stands 30° counter-clockwise of +X; zero the heading facing +X (sim yaw 0).
+    w.deployRobot(0, { x: 0, z: 0, yaw: Math.PI / 6 });
+    settle(w, 0.05);
+    w.resetRobotGyro(0, 0);
+    settle(w, 0.05);
+    const h = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
+    expect(Math.abs(h - 330)).toBeLessThan(1); // 30° anticlockwise = 330° clockwise
+    w.placeRobot(0, { x: 0, z: 0, yaw: 0 });
+    settle(w, 0.05);
+    const h0 = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
+    expect(Math.min(h0, 360 - h0)).toBeLessThan(1);
+    w.dispose();
+  });
+});
+
 describe('robot carried off and back', () => {
   it('keeps its MPU zero (heading reflects the real rotation) and reads no sensors while benched', async () => {
     const w = await make();

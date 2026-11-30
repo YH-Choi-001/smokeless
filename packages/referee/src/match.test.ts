@@ -24,6 +24,25 @@ function run(state: MatchState, events: MatchEvent[], ruleSet: '2018' | '2026' =
 const tick = (dtS: number): MatchEvent => ({ type: 'tick', dtS });
 
 describe('match flow', () => {
+  it('zeroes the gyros before the kick-off of each half only (not after goals or neutral kick-offs)', () => {
+    const zeroes = (events: MatchEvent[], c = config()) =>
+      run(initialMatchState(c), events).commands.filter((k) => k === 'zeroGyros').length;
+    expect(zeroes([{ type: 'start' }])).toBe(1);
+    expect(
+      zeroes([
+        { type: 'start' },
+        { type: 'whistle' },
+        { type: 'goal', team: 'home' },
+        { type: 'whistle' },
+        { type: 'neutralKickoff' },
+      ]),
+    ).toBe(1);
+    // Second half started by the referee, or by the break timer.
+    const manual = [{ type: 'start' }, { type: 'whistle' }, { type: 'endHalf' }] as MatchEvent[];
+    expect(zeroes([...manual, { type: 'startSecondHalf' }])).toBe(2);
+    expect(zeroes([...manual, tick(1e6)], config({ useTimers: true }))).toBe(2);
+  });
+
   it('starts with a kick-off, plays on the whistle and runs the clock', () => {
     const { state, commands } = run(initialMatchState(config()), [
       { type: 'start' },
@@ -32,7 +51,7 @@ describe('match flow', () => {
     ]);
     expect(state.phase).toBe('playing');
     expect(state.clockS).toBe(12.5);
-    expect(commands).toEqual(['haltRobots', 'placeForKickoff', 'releaseRobots']);
+    expect(commands).toEqual(['haltRobots', 'placeForKickoff', 'zeroGyros', 'releaseRobots']);
   });
 
   it('does not run the clock before the whistle', () => {

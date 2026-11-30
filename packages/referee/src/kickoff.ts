@@ -21,7 +21,7 @@ export function kickoffPlacements(spec: FieldSpec, state: MatchState): RobotPlac
     const slots = state.config.teams.flatMap((t, slot) => (t === team ? [slot] : []));
     const attackSide = goalSide(spec, attackingGoal(state, team));
     const own = -attackSide; // own half is opposite the goal attacked
-    const yaw = attackSide > 0 ? 0 : Math.PI; // sim yaw 0 faces +X
+    const yaw = attackYaw(spec, state, team);
     const kicking = state.kickoffTeam === team;
     slots.forEach((slot, i) => {
       if (i === 0) {
@@ -38,6 +38,11 @@ export function kickoffPlacements(spec: FieldSpec, state: MatchState): RobotPlac
     });
   }
   return out;
+}
+
+/** Sim yaw of a robot facing the goal `team` attacks in the current half (sim yaw 0 faces +X). */
+export function attackYaw(spec: FieldSpec, state: MatchState, team: Team): number {
+  return goalSide(spec, attackingGoal(state, team)) > 0 ? 0 : Math.PI;
 }
 
 function goalSide(spec: FieldSpec, goal: GoalColor): 1 | -1 {

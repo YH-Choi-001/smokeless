@@ -12,6 +12,7 @@ import type {
 import { IDLE_COMMAND } from '@rcj/protocol';
 import {
   applyHumanCall,
+  attackYaw,
   initialMatchState,
   initialRefereeState,
   kickoffPlacements,
@@ -253,6 +254,12 @@ function applyMatchCommand(c: MatchCommand): void {
       for (const { slot, pose } of kickoffPlacements(world.field.spec, match))
         world.deployRobot(slot, pose);
       return;
+    case 'zeroGyros':
+      // Each half (owner requirement): heading 0 = facing the goal the robot's team attacks.
+      match.config.teams.forEach((team, slot) => {
+        if (team) world!.resetRobotGyro(slot, attackYaw(world!.field.spec, match!, team));
+      });
+      return;
   }
 }
 
@@ -351,8 +358,10 @@ async function handle(msg: ToSimMessage): Promise<void> {
       const endpoint = new SabSimEndpoint(msg.sab);
       programs.set(msg.slot, { endpoint, stalled: false });
       if (world) {
-        // The robot powers on with its program: the MPU zeroes its yaw here.
-        world.resetRobotGyro(msg.slot);
+        // The robot powers on with its program: the MPU zeroes its yaw here. In a match the
+        // heading is zeroed facing the opponent before each half instead (zeroGyros), and
+        // restarting a program on the whistle keeps it.
+        if (!match || match.phase === 'setup') world.resetRobotGyro(msg.slot);
         writeSensorFrame(world, msg.slot, endpoint.sensors);
         endpoint.publish(world.simTimeUs);
       }
