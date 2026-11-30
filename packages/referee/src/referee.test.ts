@@ -350,10 +350,15 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(due.commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
   });
 
-  it('does not call lack of progress on a robot holding a still ball, or on a contest that moves', () => {
+  it('calls lack of progress on a robot holding a still ball, but not on a contest that moves', () => {
+    const count = rs === '2018' ? 5 : 3;
     const ballR = 0.021;
-    const held = hold(rs, [{ slot: 0, x: 0.3 - R - ballR, z: 0.2 }], { x: 0.3, z: 0.2 }, 10, 20);
-    expect(held.commands).toEqual([]);
+    const robot = { slot: 0, x: 0.3 - R - ballR, z: 0.2 };
+    const ball = { x: 0.3, z: 0.2 };
+    const early = hold(rs, [robot], ball, 10, 10 + 2 + count - 0.05);
+    expect(early.commands).toEqual([]);
+    const due = hold(rs, [robot], ball, 10 + 2 + count, 10 + 2 + count, early.state);
+    expect(due.commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
     // Two robots shove the ball along at 5 cm/s: progress, not a stalemate.
     const match = playing(rs);
     let s = initialRefereeState('auto', 10);

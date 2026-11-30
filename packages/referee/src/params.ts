@@ -12,13 +12,13 @@ export const REFEREE_PARAMS = {
   spotClearance: 0.15,
   /**
    * Lack of progress = a stalemate (owner's definition, 2026-11-30; R2018 §1.9, 2026 §2.7.1):
-   * - unreachable: no robot touches the ball and it stays still, or
+   * - still: the ball does not move, whether or not a robot touches it (unreachable, or held
+   *   without progress), or
    * - contested: two or more robots, or a robot and a wall, press on the ball from roughly
-   *   opposite sides, so it barely moves.
-   * A robot simply holding a still ball is not a stalemate.
+   *   opposite sides, so it barely moves (it may jiggle more than a still ball).
    */
   lackOfProgress: {
-    /** Unreachable: an untouched ball is "still" while within this distance of where it was (m). */
+    /** Still: the ball is "still" while within this distance of where it was (m). */
     ballMove: 0.03,
     /** Contested: the ball "barely moves" while within this distance of where the contest began (m). */
     stalemateMove: 0.1,

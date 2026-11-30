@@ -78,10 +78,8 @@ export interface RefereeState {
   multiDefenseSince: number | null;
   multiDefenseHistory: Record<number, number[]>;
   pushingSince: number | null;
-  /** Unreachable stalemate: where the ball last moved to, and when. */
+  /** Still-ball stalemate: where the ball last moved to, and when. */
   ballAnchor: { x: number; z: number; t: number };
-  /** When a robot last touched the ball. */
-  lastBallTouch: number;
   /** Contested stalemate: where it began, since when, and when opposed contact was last seen. */
   stalemate: { x: number; z: number; since: number; lastSeen: number } | null;
   lastLopSpot: Point2 | null;
@@ -112,7 +110,6 @@ export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
     multiDefenseHistory: {},
     pushingSince: null,
     ballAnchor: { x: 0, z: 0, t },
-    lastBallTouch: t,
     stalemate: null,
     lastLopSpot: null,
     ballOutsideSince: null,
@@ -545,8 +542,8 @@ export function stepReferee(
 }
 
 /**
- * Updates the stalemate trackers and says whether lack of progress is due: the ball unreachable
- * (untouched and still) or contested (pressed from opposite sides, barely moving) for the notice
+ * Updates the stalemate trackers and says whether lack of progress is due: the ball still
+ * (touched or not) or contested (pressed from opposite sides, barely moving) for the notice
  * time plus the count (R2018 §1.9, 2026 §2.7; A29).
  */
 function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeRobot[]): boolean {
@@ -558,13 +555,13 @@ function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeR
   // A different spot is only needed while the ball stays around the last one.
   if (state.lastLopSpot && moved(state.lastLopSpot) > L.stalemateMove) state.lastLopSpot = null;
 
-  // Unreachable: no robot touches the ball, and it does not move.
-  const touching = robots.filter((r) => touchesBall(r, view));
-  if (touching.length > 0) state.lastBallTouch = view.t;
+  // Still: the ball does not move, whether or not a robot touches it (unreachable, or a robot
+  // holding it without progress).
   if (moved(state.ballAnchor) > L.ballMove) state.ballAnchor = { x: ball.x, z: ball.z, t: view.t };
   // (With no robot in play, e.g. all serving penalties, there is nothing to make progress.)
-  if (robots.length > 0 && view.t - Math.max(state.ballAnchor.t, state.lastBallTouch) >= due)
-    return true;
+  if (robots.length > 0 && view.t - state.ballAnchor.t >= due) return true;
+
+  const touching = robots.filter((r) => touchesBall(r, view));
 
   // Contested: a robot pressing on the ball against another robot or a wall (owner, 2026-11-30)
   // from roughly the opposite side. Directions are from the ball; walls come after the robots.
