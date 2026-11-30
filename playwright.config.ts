@@ -13,6 +13,9 @@ export default defineConfig({
   testDir: 'apps/web/e2e',
   outputDir: 'test-results',
   timeout: 60_000,
+  // Each test runs WebGL (SwiftShader) plus several workers; launching 5+ Chrome instances at
+  // once sometimes timed out (browserType.launch, 180 s). PW_WORKERS overrides the cap.
+  workers: Number(process.env.PW_WORKERS) || 3,
   use: {
     baseURL: `http://localhost:${port}`,
     viewport: { width: 1280, height: 800 },
