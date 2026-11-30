@@ -1,0 +1,282 @@
+# CLAUDE.md — RCJ Soccer Lightweight / Infrared Simulator
+
+A **browser-only** 3D simulator for **RoboCup Junior Soccer Lightweight** (renamed
+"Soccer Infrared" in 2026). Students write Arduino C++ against the **Jason** robot API for
+each of up to 4 robots. The browser compiles the code, runs it against a realistic physics
+model, and (optionally) referees a full match.
+
+Related docs:
+- [docs/tech-stack.md](docs/tech-stack.md): libraries, rationale, risks
+- [docs/robot-api.md](docs/robot-api.md): robot hardware profile and the student-facing API
+- [docs/rules/README.md](docs/rules/README.md): rule sources and extracted 2018 / 2026 values
+- [docs/assumptions.md](docs/assumptions.md): values not given by the rules, and who decided them
+
+---
+
+## 1. Product requirements
+
+| # | Requirement | Notes / acceptance |
+|---|-------------|--------------------|
+| R1 | **Realistic physics**, including collisions | Robot–robot, robot–ball, robot–wall, ball–wall/wedge/goal (and the 2018 cross-bar). Omni-wheel drive, carpet friction, ball rolling resistance, restitution, kicker impulse, dribbler backspin. Parameters are data, not code (§4). |
+| R2 | **Students program each robot in Arduino C++** | `setup()` / `loop()` sketches using the **Jason API** (`#include <Jason.h>`, global `robot`) plus the standard Arduino core. Grayscale sensors are read with standard **`analogRead()`** (10-bit). Not provided: Jason's EEPROM port/config getters and setters, the monitor/display, buttons, and the `Ain.h` functions. Spec: [docs/robot-api.md](docs/robot-api.md). |
+| R3 | **4 independent robot slots** | Each slot has its own sketch, and the student **deploys** it onto the field or keeps it on the bench. In competition mode, deployed robots are assigned to teams, which gives **1v0, 2v0, 2v1 or 2v2** (max 2 per team). |
+| R4 | **Ball choice**: large **grey** 74 mm pulsed IR ball, or small **orange** 42 mm IR golf ball | Independent of the field edition. Changes size, mass, look and IR emission/modulation. |
+| R5 | **One field, two modes** | **Development mode**: no referee, no timers. Free placement and drag/drop, pause/step/reset, sensor debug overlays. **Competition mode**: kick-off procedure, refereeing (see R6) and optional countdown timers for halves and out-of-bounds/damaged-robot penalties, with configurable durations. Switching mode resets match state. Robots and sketches stay as they are. |
+| R6 | **Referee toggle** (competition mode) | **Auto**: the automated referee runs every rule, and the human can only pause and resume. **Human**: the human is the *only* referee. Automatic rule enforcement is off, and the UI offers every referee action (call goal / out of bounds / damaged / pushing / multiple defence / lack of progress / pushed out, move the ball to a neutral spot, pick up and place robots, kick-off, neutral kick-off, start/stop timers). There is no mixed mode. |
+| R7 | **2D and 3D views** | 2D is an orthographic top-down view. 3D has a free orbit/pan/zoom camera. Switching views doesn't affect the simulation. |
+| R8 | **Field edition**: **2018** (122 × 183 cm play area, **black** penalty lines, wall landmarks, goal cross-bar) or **2026** (158 × 219 cm play area, **white** rounded penalty areas) | Geometry and markings follow that edition. See [docs/rules/README.md](docs/rules/README.md). |
+| R9 | **Referee rule set**: **2018** or **2026**, chosen by the user | Both rule sets are implemented in full. The rule set defaults to the field edition, but the user may pick either one on either field. |
+| R10 | **Everything runs in the browser** | No backend for now. Compilation, simulation and storage (IndexedDB/OPFS) are all client-side. It must work as a static site. See §2.1 for the future server direction. |
+
+### Robot hardware (fixed profile; details in docs/robot-api.md)
+- **Chassis:** Ø **21 cm**, **17 cm** tall (excluding the handle), **1050 g**.
+- **Drive:** 4 omni-wheels (Ø **5 cm**) at 45°/135°/225°/315°. Each opposite pair drives one diagonal axis.
+  - Motors LF=0, RF=1, RB=2, LB=3.
+  - **Chihai GM25-370, 12 V, 1:20**, powered by a **3S Li-Po** (12.6 V max).
+  - **Motor model is ideal and linear:** wheel speed is directly proportional to the commanded value (−255…255).
+- **Kicker** and **dribbler**, both at the front. The dribbler drum touches the ball **45° above the ball's
+  centre** when the ball is fully inside the capture zone.
+- **Sensors:**
+  - **32 grayscale** sensors facing the floor on a Ø 16 cm circle. **Channel 0 at the front, clockwise.**
+    Read with `analogRead(ch)`, 10-bit (0–1023). The white-line / green-carpet threshold is **512**.
+  - **12 IR photodiodes** facing the horizon on a Ø 12 cm circle. Channel 1 at the front, clockwise
+    (Jason convention).
+  - **4 ultrasonic** sensors (front/right/back/left), 7 cm from the centre.
+  - **MPU-6050** gyro at the centre.
+
+### Source of truth for rules and dimensions
+- Every dimension, mass, colour, duration or threshold in `packages/field-specs` and
+  `packages/referee` must cite its source (file and section) in a comment. **Do not enter
+  values from memory.** Values that come from the owner or from assumptions are
+  marked `// ASSUMPTION(Ax):` and listed in [docs/assumptions.md](docs/assumptions.md).
+- The 2018 source is the **Dec 2017 draft** of the 2018 rules (the owner approved it).
+- Implement each 2018 vs 2026 difference per rule set (out-of-bounds definition, goalie,
+  multiple defence, neutral-spot choice, 10-goal rule, ball leaving the field, …). Never
+  merge the two.
+
+### Still open
+- Kicker impulse/strength (TBC by the owner).
+
+### Hardware datasheets
+- `docs/hardware/`: component specs supplied by the owner (originals plus English
+  transcription). Drive motor: [docs/hardware/chr-gm25-370](docs/hardware/chr-gm25-370/README.md).
+
+---
+
+## 2. Architecture (target)
+
+```
+┌──────────────────────────── Main thread (React UI) ─────────────────────────┐
+│ Monaco editor ×4 · Robot slots (deploy/bench) · Mode & match setup          │
+│ Referee panel (auto: pause only | human: all actions) · Serial consoles     │
+│ Renderer (three.js / R3F): 2D ⇄ 3D                                          │
+│        ▲ snapshots (transferable Float32Array, ~60 Hz, interpolated)        │
+└────────┼────────────────────────────────────────────────────────────────────┘
+         │ postMessage
+┌────────┴───────────────────────────────────────────┐
+│ Sim worker (authoritative): Rapier · sensors ·     │
+│ referee (2018 | 2026 rule set; auto | human)       │
+└────────┬───────────────────────────────────────────┘
+         │ SharedArrayBuffer + Atomics (lockstep per robot)
+┌────────┴───────────────────────────────────────────┐
+│ Robot workers (1 per deployed robot): sketch.wasm  │
+│ + prebuilt runtime (Arduino core subset, Jason)    │
+└────────────────────────────────────────────────────┘
+         ▲ .wasm
+┌────────┴───────────────────────────────────────────┐
+│ Compiler worker: clang + wasm-ld compiled to WASM  │
+│ (in-browser; toolchain cached in Cache/OPFS)       │
+└────────────────────────────────────────────────────┘
+```
+
+Key principles:
+1. **Browser-only.** The production build is static files and nothing else. Never add a
+   runtime dependency on a server we operate. Self-host every asset; cross-origin isolation
+   requires it anyway.
+2. **Headless, renderer-agnostic core.** `sim-core`, `sensors`, `referee` and
+   `field-specs` never import three.js, React or DOM APIs. They run in Node (tests,
+   batch runs) and in Web Workers.
+3. **One spec per field edition.** `field-specs` generates the physics colliders, the 2D
+   marking map the grayscale sensors sample, and the rendered meshes. No hand-modelled
+   field assets.
+4. **Virtual time, lockstep.**
+   - Robot code never sees wall-clock time: `millis()`/`micros()` return sim time.
+   - A robot's clock advances through `delay()` and a per-call **cost model** (each API
+     call charges configurable CPU/bus time).
+   - A robot that gets ahead of the sim blocks on `Atomics.wait`.
+   - The sim never waits on a robot. A runaway sketch only starves itself and gets flagged as unresponsive.
+5. **Determinism.** Fixed physics timestep, Rapier deterministic build, seeded PRNG
+   streams for all noise, and no `Math.random()`/`Date.now()` in sim code. The same config,
+   seed and sketch binaries give an identical match, which makes replays possible.
+6. **Referee is pure and pluggable.**
+   - Signature: `(snapshot, refState, events) → (refState', commands[])`.
+   - The rule set (2018 | 2026) is a parameter.
+   - In **auto** mode, the rule set's detectors generate the events.
+   - In **human** mode, detectors are disabled and the UI is the only source of events.
+   - The same command executor applies both.
+7. **Serializable everything.** Workspaces, robot sketches, match configs, and match
+   records (config + seed + sketch hashes + referee event log + final score) are plain JSON
+   validated by zod schemas in `packages/protocol`.
+
+### 2.1 Future direction: optional server for gameplay records
+A server may later store and share gameplay records (match history, leaderboards).
+Prepare for it now, but don't build it:
+- Put persistence behind a `Storage` interface. Today's only implementation is local
+  (IndexedDB via Dexie).
+- Match records are versioned (`schemaVersion`) and self-contained, so they can be uploaded later
+  unchanged.
+- No accounts, auth or network code in the core packages. A future `RemoteStorage` adapter
+  lives in `apps/web` only.
+
+### Repository layout (pnpm workspaces)
+```
+apps/web/                 React + Vite UI, renderer, editor, worker bootstrapping, storage adapters
+packages/protocol/        Shared types + zod schemas: configs, snapshots, SAB layouts, match records
+packages/field-specs/     2018 / 2026 field specs, ball specs, robot profile (typed data + citations)
+packages/sim-core/        World build, fixed-step loop, omni-drive, kicker, dribbler, snapshots
+packages/sensors/         IR ring, ultrasonic, MPU-6050, grayscale models (noise, latency, rate)
+packages/referee/         XState machines, rule sets (rules-2018/, rules-2026/), command executor
+packages/robot-runtime/   WASM host (WASI shim + robot imports), SAB protocol, cost model, watchdog
+packages/compiler/        In-browser toolchain loader, .ino preprocessing, compile/link, diagnostics
+firmware/                 C++ runtime compiled at BUILD time to a static lib + headers:
+  include/                Arduino.h (subset), Jason.h
+  src/                    Implementations calling WASM imports
+  sysroot/                (generated) wasi-libc + libc++ headers/libs shipped to the browser
+docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
+```
+
+---
+
+## 3. Tech stack (summary)
+
+| Concern | Choice |
+|---------|--------|
+| Language / build | TypeScript (strict), Vite, pnpm workspaces |
+| UI | React, Zustand, Radix UI / shadcn/ui, Tailwind CSS |
+| Rendering | three.js + @react-three/fiber + @react-three/drei |
+| Physics | Rapier 3D (`@dimforge/rapier3d-deterministic-compat`), CCD for the ball |
+| Referee | XState v5 |
+| In-browser C++ compiler | `@yowasp/clang` (clang + wasm-ld compiled to WASM), target `wasm32-wasi` |
+| Firmware runtime | wasi-sdk (build time) for sysroot + prebuilt runtime lib. `@bjorn3/browser_wasi_shim` at run time |
+| `.ino` preprocessing | web-tree-sitter + tree-sitter-cpp (auto-prototypes, line mapping) |
+| Editor | Monaco (`@monaco-editor/react`) |
+| Persistence | Dexie (IndexedDB), OPFS/Cache Storage for the toolchain |
+| Config / validation | zod |
+| Seeded RNG | pure-rand |
+| Static hosting w/o headers | coi-serviceworker (COOP/COEP shim) |
+| Testing | Vitest, Playwright, native GoogleTest for `firmware/` |
+| Lint / format | ESLint + Prettier, clang-format |
+
+Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
+
+---
+
+## 4. Conventions
+
+### Units and coordinates
+- **SI internally**: metres, kilograms, seconds, radians. Convert to student units (cm,
+  degrees, −255…255, 0–1023) **only** in `firmware/` or at the robot-runtime boundary.
+- World frame: right-handed, **Y-up** (three.js and Rapier). The field lies in the XZ
+  plane, origin at the centre spot. Define goal orientation in `field-specs` only.
+- Student-facing angles follow Jason: degrees, **0 = robot front, clockwise-positive**,
+  [0, 359]. Sim-internal yaw is radians, CCW-positive about +Y. Convert in one place
+  (`packages/protocol/angles.ts`).
+
+### Code
+- TypeScript `strict`. No `any` in `packages/*`. Prefer pure functions and plain data.
+- Hot loops (physics step, sensors, snapshot packing) must not allocate per tick.
+- `firmware/`: C++17, `-fno-exceptions -fno-rtti`. Builds with wasi-sdk in CI and
+  natively for unit tests.
+- **Licensing:**
+  - Don't copy Arduino core sources (LGPL) into `firmware/`. Re-implement the API surface.
+  - The Jason author (the project owner) has approved using the Jason API under this
+    project's licence, so the Jason API and its motion maths may be reproduced.
+
+### Physics fidelity
+- Every physics parameter (friction, restitution, rolling resistance, motor speed/force
+  limits, masses, kicker impulse, dribbler torque) lives in data, never as magic numbers in `sim-core`.
+- **Motors are ideal and linear** (owner decision):
+  - Commanded value `spd` ∈ [−255, 255] gives a target wheel surface speed
+    `v = spd/255 · v_max`, where `v_max = rpm_noload · π · 0.05 m / 60` = 980 rpm → **2.57 m/s**.
+  - Each wheel is a velocity servo that applies force at its contact point along the drive
+    direction to reach `v`.
+  - The force is capped by the motor torque limit (0.8 N·m gearbox max → 32 N at the rim) and by
+    traction (μ·N). Traction is normally the binding limit.
+  - The roller axis has low friction.
+  - The caps keep pushing and collisions physical. No torque–speed droop or battery sag is modelled.
+- **Rolling resistance:** Rapier has none, so ball rolling resistance on carpet is an explicit
+  opposing force and torque.
+- **Wedge:** model it (incline at the exterior wall, none inside goals in 2026), so balls roll back.
+- **Kicker:** the plunger is a kinematic body, or an impulse applied to a ball within reach.
+  The impulse is TBC; keep it a parameter.
+- **Dribbler:**
+  - The drum's contact point is **45° above the ball centre** when the ball sits fully in the
+    capture zone of the active rule set (2018: 3.0 cm, 2026: 1.5 cm).
+  - So the drum height depends on the selected ball (74 mm or 42 mm). Derive it in `field-specs`.
+  - The drum applies backspin torque through contact friction.
+- **Integration:** ball CCD on, physics at ≥ 500 Hz by default (configurable), render interpolated.
+
+### Sensors
+- Every model has update rate, latency, seeded noise, range limits and physical occlusion
+  (IR and ultrasonic use Rapier ray/shape casts).
+- **Grayscale:**
+  - Samples the 2D marking map from `field-specs`, never rendered pixels.
+  - Returns 10-bit `analogRead` values: white line **≥ 512**, green carpet **< 512**. Black
+    markings (2018 penalty lines, centre circle, neutral spots) read below green.
+- **IR:** the model receives the selected ball's emission/modulation profile. The large and golf
+  balls differ (see docs/rules/README.md).
+
+### Referee
+- Rule sets live in `packages/referee/src/rules-2018/` and `rules-2026/`. One rule = one
+  module with tests, naming the rule section it implements.
+- Judgement calls (pushing, "substantially affects play", damaged robot, lack-of-progress
+  count) use configurable heuristics in **auto** mode.
+- Every decision is a timestamped event shown in the UI and stored in the match record.
+
+---
+
+## 5. Commands
+
+```bash
+pnpm install
+pnpm dev                 # Vite dev server with COOP/COEP headers (SharedArrayBuffer)
+pnpm build               # typecheck + static site → apps/web/dist
+pnpm preview             # serve the production build (same headers)
+pnpm test                # Vitest: headless unit + physics scenario tests (packages/*)
+pnpm test:e2e            # Playwright smoke test (uses local Google Chrome; PW_BUNDLED_CHROMIUM=1 for Playwright's Chromium)
+pnpm lint && pnpm typecheck
+# later: pnpm firmware:build — firmware runtime lib + sysroot with wasi-sdk (phase 3)
+```
+
+E2E screenshots land in `test-results/screenshots/` (git-ignored). Look at them after visual changes.
+
+`SharedArrayBuffer` requires cross-origin isolation:
+- Serve `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
+- On hosts that can't set headers (e.g. GitHub Pages), use `coi-serviceworker`.
+
+---
+
+## 6. Working agreements for Claude
+
+- **Browser-only.** Don't introduce server-side components, server-only dependencies or
+  network calls at run time. If a feature seems to need a server, raise it with the owner first.
+- Before adding a dependency, check §3. Prefer well-maintained MIT/Apache/BSD libraries.
+  Flag GPL/LGPL.
+- **Robot API:** follow docs/robot-api.md. Don't invent API functions. Propose additions
+  to the owner first.
+- **Rule values:** cite the source, or mark `// ASSUMPTION(Ax):` and add the value to docs/assumptions.md.
+- **Testing:** every physics, sensor or referee change needs a headless scenario test, run
+  against **both** rule sets where the rule differs (e.g. "2026: robot touching a wall → out
+  of bounds within 1 tick"; "2018: robot fully beyond the white line → out of bounds").
+- **Architecture:** keep `sim-core`/`sensors`/`referee` free of rendering and UI imports. Enforce it
+  with ESLint `no-restricted-imports`.
+
+### Git
+- Remote: `origin` → https://github.com/YH-Choi-001/smokeless.git. The default branch is **`main`**.
+- **Semantic commit messages** ([Conventional Commits](https://www.conventionalcommits.org/)):
+  `<type>(<scope>): <imperative summary>`.
+  - **Types:** `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`.
+  - **Scopes:** the package or area, e.g. `protocol`, `field-specs`, `sim-core`, `sensors`, `referee`,
+    `robot-runtime`, `compiler`, `firmware`, `web`, `docs`, `deps`.
+  - **Breaking changes:** `!` after the type/scope plus a `BREAKING CHANGE:` footer.
+- Keep commits focused: one logical change each, with tests passing at every commit.
