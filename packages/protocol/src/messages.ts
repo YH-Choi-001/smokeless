@@ -1,4 +1,5 @@
 import type { GoalColor, SimConfig } from './config';
+import type { MatchConfig, MatchEvent, MatchState } from './match';
 import type { RobotCommand, RobotPlacement, RobotPose } from './robot';
 
 /** Main thread → sim worker. Messages are processed strictly in order. */
@@ -17,7 +18,10 @@ export type ToSimMessage =
   | { type: 'setRobotCommand'; slot: number; command: RobotCommand }
   /** A robot program now drives this slot through the shared lockstep buffer. */
   | { type: 'attachProgram'; slot: number; sab: SharedArrayBuffer }
-  | { type: 'detachProgram'; slot: number };
+  | { type: 'detachProgram'; slot: number }
+  /** Competition mode with this setup, or null for development mode (no match). */
+  | { type: 'setMatch'; config: MatchConfig | null }
+  | { type: 'matchEvent'; event: MatchEvent };
 
 /** Events detected by the physics layer (not referee decisions). */
 export type SimEvent =
@@ -31,4 +35,6 @@ export type FromSimMessage =
   | { type: 'events'; events: SimEvent[] }
   /** A program has not yielded within the wall-clock budget (e.g. an infinite loop). */
   | { type: 'programResponsiveness'; slot: number; unresponsive: boolean }
+  /** Current match (null in development mode); sent on every change and ~10 Hz for the clock. */
+  | { type: 'match'; state: MatchState | null }
   | { type: 'error'; message: string };
