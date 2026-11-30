@@ -151,4 +151,4 @@ in the snapshot's sensor block for the overlay.
 4. **Sensors** ✅: IR ring, ultrasonic, MPU, 32 grayscale, with debug overlays.
 5. **Slots and modes** ✅: 4 robot slots, development/competition mode switch, rule-set choice, team assignment (1v0…2v2), match setup (halves, break, timers, coin toss), kick-off placement, whistle-started programs, scoreboard.
 6. **Referee** ✅: 2018 and 2026 rule sets (user-selectable), auto/human toggle, timers, penalties, match records.
-7. **Polish**: replays, camera presets, sim speed control, workspace import/export (ready for a future records server).
+7. **Polish** ✅: replays (flight recorder, scrubbing, markers, files, saved with each match), camera presets, sim speed up to 8× with a "can't keep up" notice, workspace import/export, match history, all storage behind the `Storage` interface (ready for a future records server).

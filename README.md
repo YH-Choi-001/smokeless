@@ -20,7 +20,7 @@ pnpm test:e2e   # browser smoke test (needs Google Chrome)
 
 ## Status
 
-Phases 1–6 are done:
+Phases 1–7 are done:
 - 2018 and 2026 fields generated from cited spec data.
 - Rapier physics for the ball, walls, wedges and goals.
 - Simulation in a Web Worker, with 2D/3D views.
@@ -46,4 +46,9 @@ Phases 1–6 are done:
   place the ball, Shift+double-click to place the selected robot). Penalties with countdowns, a
   decision log, and a downloadable match record saved locally at full time.
 
-Next is phase 7: polish (replays, camera presets, workspace import/export).
+- Replays: **Last 10 s** or **Whole session** (the last 30 minutes are always recorded), with a
+  scrubber, play speed, and jumps to goals and referee decisions. Finished matches are saved with
+  their replay under **History**; replays download and open as files.
+- Camera presets in 3D (side, top, behind either goal, follow the ball or the selected robot).
+  Simulation speed up to 8×, with a notice when the computer cannot keep up.
+- **Export / Import** a workspace (the four sketches and the whole setup) as one JSON file.

@@ -130,7 +130,7 @@ Prepare for it now, but don't build it:
 
 ### Repository layout (pnpm workspaces)
 ```
-apps/web/                 React + Vite UI, renderer, editor, worker bootstrapping, storage adapters
+apps/web/                 React + Vite UI, renderer, editor, worker bootstrapping, storage, replays
 packages/protocol/        Shared types + zod schemas: configs, snapshots, SAB layouts, match records
 packages/field-specs/     2018 / 2026 field specs, ball specs, robot profile (typed data + citations)
 packages/sim-core/        World build, fixed-step loop, omni-drive, kicker, dribbler, snapshots
@@ -283,9 +283,25 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
     the human can only pause. In **human** mode detectors are off and the referee panel is the only source.
 - Judgement calls (pushing, "substantially affects play", damaged robot, lack-of-progress
   count, pushed out) use the heuristics in `params.ts` (A29).
-- Every decision is a timestamped log entry shown in the UI. At full time the match record
-  (config, referee mode, sketch SHA-256s, log, score; `schemaVersion` 1) is saved to IndexedDB
-  and can be downloaded (`apps/web/src/storage/matchRecords.ts`).
+- Every decision is a timestamped log entry shown in the UI, including goals the human referee
+  calls (`refereeOnHumanGoal`). At full time the match record (config, referee mode, sketch
+  SHA-256s, log, score; `MatchRecordSchema` v1) is saved with the match's replay and can be
+  downloaded (`apps/web/src/storage/matchRecords.ts`).
+
+### Files, storage and replays
+- **Schemas** for every file live in `packages/protocol`: `records.ts` (`MatchRecordSchema`,
+  `WorkspaceSchema`) and `replay.ts` (`ReplayFileSchema`, frame layout, recorder, sampler).
+  Imports are validated with zod and refused with a readable reason.
+- **Storage** goes through the `Storage` interface (`apps/web/src/storage/storage.ts`, §2.1). The
+  only implementation is IndexedDB (`localStorage.ts`): sketches, match records, replays.
+- **Replays** are recorded frames, not re-simulation. The main thread records every snapshot's
+  head (ball, robots) plus the match state at up to 30 Hz of sim time, keeping the last 30
+  minutes (`apps/web/src/replay/recorder.ts`).
+  - While a replay is open the renderer reads `frames()` (`apps/web/src/sim/frames.ts`) instead
+    of the live snapshots; the simulation is paused, and field interactions are off.
+  - Sensor data is not recorded (no sensor overlay in replays).
+  - The frame layout follows snapshot layout v3; bump the replay `schemaVersion` if the snapshot
+    head changes.
 
 ---
 
