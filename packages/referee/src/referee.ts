@@ -75,7 +75,12 @@ export interface RefereeState {
   multiDefenseSince: number | null;
   multiDefenseHistory: Record<number, number[]>;
   pushingSince: number | null;
+  /** Unreachable stalemate: where the ball last moved to, and when. */
   ballAnchor: { x: number; z: number; t: number };
+  /** When a robot last touched the ball. */
+  lastBallTouch: number;
+  /** Contested stalemate: where it began, since when, and when opposed contact was last seen. */
+  stalemate: { x: number; z: number; since: number; lastSeen: number } | null;
   lastLopSpot: Point2 | null;
   ballOutsideSince: number | null;
   deadSince: Record<number, number>;
@@ -103,6 +108,8 @@ export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
     multiDefenseHistory: {},
     pushingSince: null,
     ballAnchor: { x: 0, z: 0, t },
+    lastBallTouch: t,
+    stalemate: null,
     lastLopSpot: null,
     ballOutsideSince: null,
     deadSince: {},
@@ -153,6 +160,7 @@ function cloneState(s: RefereeState): RefereeState {
     goalEntries: { ...s.goalEntries },
     multiDefenseHistory: { ...s.multiDefenseHistory },
     deadSince: { ...s.deadSince },
+    stalemate: s.stalemate && { ...s.stalemate },
   };
 }
 
@@ -175,6 +183,9 @@ const touching = (a: { x: number; z: number }, b: { x: number; z: number }, reac
 const touchesBall = (r: RefereeRobot, v: RefereeView) =>
   touching(r, v.ball, ROBOT_RADIUS + v.ball.radius);
 const robotsTouch = (a: RefereeRobot, b: RefereeRobot) => touching(a, b, 2 * ROBOT_RADIUS);
+/** Two robots in contact, directly or through the ball between them (owner, 2026-11-30). */
+const inContact = (a: RefereeRobot, b: RefereeRobot, v: RefereeView) =>
+  robotsTouch(a, b) || (touchesBall(a, v) && touchesBall(b, v));
 const distToBall = (r: { x: number; z: number }, v: RefereeView) =>
   Math.hypot(r.x - v.ball.x, r.z - v.ball.z);
 
@@ -246,6 +257,7 @@ function moveBallToSpot(
   );
   c.commands.push({ kind: 'placeBall', x: spot.x, z: spot.z });
   c.state.ballAnchor = { x: spot.x, z: spot.z, t: view.t };
+  c.state.stalemate = null;
   c.log(kind, detail);
   return spot;
 }
@@ -365,10 +377,22 @@ export function stepReferee(
 
   const robots = onField(view).filter((r) => !state.penalties.some((p) => p.slot === r.slot));
 
-  // Opponent contacts (for the pushed-out waiver).
+  // Opponent contacts that push a robot outwards (for the pushed-out waiver): the opponent is
+  // further inside the field. In a scrum that drives over the line together, only the robots
+  // pushed from the inside are waived, not the ones doing the pushing.
+  const inset = (r: RefereeRobot) =>
+    Math.min(view.spec.playLength / 2 - Math.abs(r.x), view.spec.playWidth / 2 - Math.abs(r.z));
   for (const a of robots) {
     for (const b of robots) {
-      if (a.team !== b.team && robotsTouch(a, b)) state.lastOpponentContact[a.slot] = view.t;
+      // A robot the referee has just put back into the pile is not pushing anyone.
+      const justPlaced = view.t - (state.lastPushedOut[b.slot] ?? -Infinity) <= P.pushedOutWindowS;
+      if (
+        a.team !== b.team &&
+        !justPlaced &&
+        robotsTouch(a, b) &&
+        inset(b) > inset(a) + P.contactMargin
+      )
+        state.lastOpponentContact[a.slot] = view.t;
     }
   }
 
@@ -490,12 +514,8 @@ export function stepReferee(
     }
   } else state.multiDefenseSince = null;
 
-  // 9. Lack of progress: the ball has not moved for the notice time plus the referee's count.
-  const a = state.ballAnchor;
-  if (Math.hypot(view.ball.x - a.x, view.ball.z - a.z) > P.lackOfProgress.ballMove) {
-    state.ballAnchor = { x: view.ball.x, z: view.ball.z, t: view.t };
-    state.lastLopSpot = null;
-  } else if (view.t - a.t >= P.lackOfProgress.noticeS + P.lackOfProgress.countS[view.ruleSet]) {
+  // 9. Lack of progress: a stalemate for the notice time plus the referee's count.
+  if (lackOfProgress(view, state, playing)) {
     callLackOfProgress(c);
     return c.output();
   }
@@ -519,6 +539,52 @@ export function stepReferee(
   return c.output();
 }
 
+/**
+ * Updates the stalemate trackers and says whether lack of progress is due: the ball unreachable
+ * (untouched and still) or contested (pressed from opposite sides, barely moving) for the notice
+ * time plus the count (R2018 §1.9, 2026 §2.7; A29).
+ */
+function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeRobot[]): boolean {
+  const L = P.lackOfProgress;
+  const due = L.noticeS + L.countS[view.ruleSet];
+  const { ball } = view;
+  const moved = (p: Point2) => Math.hypot(ball.x - p.x, ball.z - p.z);
+
+  // A different spot is only needed while the ball stays around the last one.
+  if (state.lastLopSpot && moved(state.lastLopSpot) > L.stalemateMove) state.lastLopSpot = null;
+
+  // Unreachable: no robot touches the ball, and it does not move.
+  const touching = robots.filter((r) => touchesBall(r, view));
+  if (touching.length > 0) state.lastBallTouch = view.t;
+  if (moved(state.ballAnchor) > L.ballMove) state.ballAnchor = { x: ball.x, z: ball.z, t: view.t };
+  // (With no robot in play, e.g. all serving penalties, there is nothing to make progress.)
+  if (robots.length > 0 && view.t - Math.max(state.ballAnchor.t, state.lastBallTouch) >= due)
+    return true;
+
+  // Contested: two robots pressing on the ball from roughly opposite sides.
+  let opposed = false;
+  for (let i = 0; i < touching.length && !opposed; i++) {
+    for (let j = i + 1; j < touching.length && !opposed; j++) {
+      const a = touching[i]!;
+      const b = touching[j]!;
+      const ax = a.x - ball.x;
+      const az = a.z - ball.z;
+      const bx = b.x - ball.x;
+      const bz = b.z - ball.z;
+      const cos = (ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1);
+      opposed = cos <= L.opposedCos;
+    }
+  }
+  const st = state.stalemate;
+  if (st && moved(st) > L.stalemateMove) state.stalemate = null;
+  else if (st && !opposed && view.t - st.lastSeen > L.contactGraceS) state.stalemate = null;
+  if (opposed) {
+    if (state.stalemate) state.stalemate.lastSeen = view.t;
+    else state.stalemate = { x: ball.x, z: ball.z, since: view.t, lastSeen: view.t };
+  }
+  return state.stalemate !== null && view.t - state.stalemate.since >= due;
+}
+
 function pushingCondition(
   view: RefereeView,
   match: MatchState,
@@ -527,7 +593,9 @@ function pushingCondition(
 ): boolean {
   for (const a of robots) {
     for (const d of robots) {
-      if (a.team === d.team || !robotsTouch(a, d)) continue;
+      // Touching includes pushing through the ball (owner, 2026-11-30): the rule stops teams from
+      // winning by out-pushing opponents with stronger motors.
+      if (a.team === d.team || !inContact(a, d, view)) continue;
       if (!touchesBall(a, view) && !touchesBall(d, view)) continue;
       // d defends the penalty area of its own goal; a attacks it.
       const side = ownGoalSide(view, match, d.team);

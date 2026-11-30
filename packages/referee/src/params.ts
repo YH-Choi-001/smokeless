@@ -10,19 +10,35 @@ export const REFEREE_PARAMS = {
   contactMargin: 0.01,
   /** A neutral spot is occupied if a robot centre or the ball is within this distance (m). */
   spotClearance: 0.15,
+  /**
+   * Lack of progress = a stalemate (owner's definition, 2026-11-30; R2018 §1.9, 2026 §2.7.1):
+   * - unreachable: no robot touches the ball and it stays still, or
+   * - contested: two or more robots press on the ball from roughly opposite sides, so it
+   *   barely moves.
+   * A robot simply holding a still ball is not a stalemate.
+   */
   lackOfProgress: {
-    /** The ball "progresses" when it moves this far from where it was (m). */
+    /** Unreachable: an untouched ball is "still" while within this distance of where it was (m). */
     ballMove: 0.03,
+    /** Contested: the ball "barely moves" while within this distance of where the contest began (m). */
+    stalemateMove: 0.1,
+    /** Contested: two robots touching the ball whose directions from it differ by ≥ 120°. */
+    opposedCos: -0.5,
+    /** Contested: losing contact this briefly in the scramble does not end the stalemate (s). */
+    contactGraceS: 0.3,
     /** The referee's count: usually 5 (R2018 §1.9) or 3 (2026 §2.7.2) seconds… */
     countS: { '2018': 5, '2026': 3 } as Record<RuleSet, number>,
-    /** …started once the ball has been static this long. */
+    /** …started once the stalemate has lasted this long. */
     noticeS: 2,
   },
   /** R2018 §1.10: ball outside the playing field for a count of five → "out of reach". */
   outOfReachS: 5,
   /** Pushing conditions must hold this long before the call (s). */
   pushingDebounceS: 0.3,
-  /** Pushed out (waived): an opponent touched the robot within this window before it went out (s). */
+  /**
+   * Pushed out (waived): an opponent further inside the field touched the robot within this
+   * window before it went out (s).
+   */
   pushedOutWindowS: 0.5,
   /** How far a pushed-out robot is put back inside the boundary (m): "slightly" (2026 §2.8.4). */
   pushedOutNudge: 0.05,

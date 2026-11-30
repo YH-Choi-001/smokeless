@@ -196,6 +196,45 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(s4.state.penalties[0]!.reason).toBe('outOfBounds');
   });
 
+  it('does not waive the robot that did the pushing (the opponent was further out)', () => {
+    const outPos =
+      rs === '2018' ? { x: 0, z: sw + R + 0.01 } : { x: 0, z: sw + spec.outerArea - R };
+    // Slot 2 is the outer robot; slot 0 pushes it from the inside, then drives out itself.
+    const s1 = hold(
+      rs,
+      [
+        { slot: 0, x: 0, z: 0.19 },
+        { slot: 2, x: 0, z: 0.19 + 2 * R },
+      ],
+      { x: -0.5, z: 0 },
+      10,
+      10,
+    );
+    const s2 = hold(
+      rs,
+      [
+        { slot: 0, ...outPos },
+        { slot: 2, x: 0.4, z: 0 },
+      ],
+      { x: -0.5, z: 0 },
+      10.2,
+      10.2,
+      s1.state,
+    );
+    expect(s2.commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
+  });
+
+  it('does not call lack of progress while no robot is in play', () => {
+    const { commands } = hold(
+      rs,
+      [{ slot: 0, x: -0.4, z: -0.4, onField: false }],
+      { x: 0.3, z: 0.2 },
+      10,
+      25,
+    );
+    expect(commands).toEqual([]);
+  });
+
   it('deems a robot whose program stopped responding damaged', () => {
     const { state, commands } = hold(
       rs,
@@ -267,6 +306,66 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     const { commands, state } = hold(rs, scene, ball, 10, 15);
     expect(commands.filter((c) => c.kind === 'placeRobot' || c.kind === 'removeRobot')).toEqual([]);
     expect(state.log.some((e) => e.kind === 'multipleDefense')).toBe(false);
+  });
+
+  it('calls lack of progress when robots press on the ball from opposite sides', () => {
+    const count = rs === '2018' ? 5 : 3;
+    const ballR = 0.021;
+    const scene = (t: number) => {
+      // The ball jiggles 2 cm in the scramble but makes no progress.
+      const ball = { x: 0.3 + 0.02 * Math.sin(t * 7), z: 0.2 };
+      return {
+        ball,
+        robots: [
+          { slot: 0, x: ball.x - R - ballR, z: ball.z },
+          { slot: 2, x: ball.x + R + ballR, z: ball.z },
+        ],
+      };
+    };
+    const match = playing(rs);
+    let s = initialRefereeState('auto', 10);
+    const calls: number[] = [];
+    for (let t = 10; t <= 10 + 2 + count + 0.05; t += 0.01) {
+      const { ball, robots } = scene(t);
+      const out = stepReferee(view(rs, robots, ball, t), s, match);
+      s = out.state;
+      if (out.commands.some((c) => c.kind === 'placeBall')) calls.push(t);
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!).toBeGreaterThan(10 + 2 + count - 0.05);
+  });
+
+  it('does not call lack of progress on a robot holding a still ball, or on a contest that moves', () => {
+    const ballR = 0.021;
+    const held = hold(rs, [{ slot: 0, x: 0.3 - R - ballR, z: 0.2 }], { x: 0.3, z: 0.2 }, 10, 20);
+    expect(held.commands).toEqual([]);
+    // Two robots shove the ball along at 5 cm/s: progress, not a stalemate.
+    const match = playing(rs);
+    let s = initialRefereeState('auto', 10);
+    for (let t = 10; t <= 20; t += 0.01) {
+      const bx = -0.2 + 0.05 * (t - 10);
+      const robots = [
+        { slot: 0, x: bx - R - ballR, z: 0.2 },
+        { slot: 2, x: bx + R + ballR, z: 0.2 },
+      ];
+      const out = stepReferee(view(rs, robots, { x: bx, z: 0.2 }, t), s, match);
+      s = out.state;
+      expect(out.commands).toEqual([]);
+    }
+  });
+
+  it('calls pushing through the ball (attacker and defender both touching it)', () => {
+    const ballR = 0.021;
+    const front = gl - spec.penaltyArea.depth;
+    const defender =
+      rs === '2018'
+        ? { slot: 2, x: gl - spec.penaltyArea.depth / 2, z: 0 }
+        : { slot: 2, x: front + 0.05, z: 0 };
+    // The ball sits between them: they do not touch each other directly.
+    const ball = { x: defender.x - R - ballR, z: 0 };
+    const attacker = { slot: 0, x: ball.x - R - ballR, z: 0 };
+    const { state } = hold(rs, [defender, attacker], ball, 10, 10.4);
+    expect(state.log.some((e) => e.kind === 'pushing')).toBe(true);
   });
 
   it('calls pushing at the penalty area and moves the ball (2018: only against the goalie)', () => {
