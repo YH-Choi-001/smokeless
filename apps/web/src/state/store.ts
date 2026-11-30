@@ -10,6 +10,7 @@ import {
   type SimEvent,
 } from '@rcj/protocol';
 import { create } from 'zustand';
+import { programRuntime } from '../programs/programRuntime';
 import { simClient } from '../sim/simClient';
 
 export type ViewMode = '2d' | '3d';
@@ -65,6 +66,8 @@ export const useAppStore = create<AppState>()((set, get) => {
   const reinit = (config: SimConfig) => {
     set({ config, events: [] });
     simClient.send({ type: 'init', config, robots: placements(get().deployed) });
+    // The new world starts at t = 0; running programs restart on it.
+    programRuntime.restartAll();
   };
   return {
     config: defaultSimConfig({ fieldEdition: '2026' }),
@@ -94,7 +97,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       const deployed = get().deployed.map((d, i) => (i === slot ? on : d));
       set({ deployed });
       if (on) simClient.send({ type: 'deployRobot', slot, pose: DEFAULT_POSES[slot]! });
-      else simClient.send({ type: 'benchRobot', slot });
+      else {
+        programRuntime.stop(slot);
+        simClient.send({ type: 'benchRobot', slot });
+      }
     },
     selectSlot: (selectedSlot) => {
       // Stop the previously driven robot so it does not keep its last command.

@@ -6,8 +6,9 @@ const SHOTS = 'test-results/screenshots';
 async function robotField(page: Page, slot: number, field: number): Promise<number> {
   return page.evaluate(
     ([s, f]) => {
-      const sim = (window as unknown as { __rcjSim: { latest: Float32Array | null } }).__rcjSim;
-      return sim.latest ? sim.latest[12 + s! * 8 + f!]! : NaN;
+      // The hook may not exist yet during first-load dependency optimisation; poll until it does.
+      const sim = (window as unknown as { __rcjSim?: { latest: Float32Array | null } }).__rcjSim;
+      return sim?.latest ? sim.latest[12 + s! * 8 + f!]! : NaN;
     },
     [slot, field],
   );

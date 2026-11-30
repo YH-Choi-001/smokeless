@@ -13,4 +13,7 @@ export default defineConfig({
   server: { headers: crossOriginIsolation },
   preview: { headers: crossOriginIsolation },
   worker: { format: 'es' },
+  // @yowasp/clang locates its WebAssembly and sysroot via `new URL(..., import.meta.url)`;
+  // pre-bundling would break those relative URLs.
+  optimizeDeps: { exclude: ['@yowasp/clang'] },
 });

@@ -10,11 +10,17 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@rcj/compiler": "workspace:*",
     "@rcj/field-specs": "workspace:*",
+    "@rcj/firmware": "workspace:*",
     "@rcj/protocol": "workspace:*",
+    "@rcj/robot-runtime": "workspace:*",
     "@rcj/sim-core": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "dexie": "^4.4.7",
+    "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

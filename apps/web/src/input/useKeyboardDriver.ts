@@ -1,6 +1,7 @@
 import { IDLE_COMMAND, type RobotCommand } from '@rcj/protocol';
 import { jasonRectCtrl } from '@rcj/sim-core';
 import { useEffect } from 'react';
+import { programRuntime } from '../programs/programRuntime';
 import { simClient } from '../sim/simClient';
 import { useAppStore } from '../state/store';
 
@@ -36,7 +37,8 @@ export function useKeyboardDriver(): void {
 
     const timer = setInterval(() => {
       const { selectedSlot, deployed, driveSpeed } = useAppStore.getState();
-      if (!deployed[selectedSlot]) return;
+      // A running sketch owns its robot; the keyboard only drives robots without one.
+      if (!deployed[selectedSlot] || programRuntime.isRunning(selectedSlot)) return;
       const axis = (pos: string, neg: string) => (held.has(pos) ? 1 : 0) - (held.has(neg) ? 1 : 0);
       const x = axis('d', 'a') * driveSpeed;
       const y = axis('w', 's') * driveSpeed;

@@ -1,6 +1,7 @@
 import type { FromSimMessage, SimEvent, ToSimMessage } from '@rcj/protocol';
 
 type EventsListener = (events: SimEvent[]) => void;
+type ResponsivenessListener = (slot: number, unresponsive: boolean) => void;
 
 /**
  * Main-thread handle to the sim worker. Snapshots are kept in plain fields (not React state)
@@ -16,6 +17,7 @@ class SimClient {
 
   private readonly worker: Worker;
   private readonly listeners = new Set<EventsListener>();
+  private readonly responsivenessListeners = new Set<ResponsivenessListener>();
 
   constructor() {
     this.worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
@@ -29,6 +31,11 @@ class SimClient {
   onEvents(listener: EventsListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  onProgramResponsiveness(listener: ResponsivenessListener): () => void {
+    this.responsivenessListeners.add(listener);
+    return () => this.responsivenessListeners.delete(listener);
   }
 
   private receive(msg: FromSimMessage): void {
@@ -48,6 +55,9 @@ class SimClient {
         this.previous = null;
         this.latest = null;
         break;
+      case 'programResponsiveness':
+        for (const l of this.responsivenessListeners) l(msg.slot, msg.unresponsive);
+        break;
       case 'error':
         console.error('[sim worker]', msg.message);
         break;
@@ -57,7 +67,7 @@ class SimClient {
 
 export const simClient = new SimClient();
 
-// Exposed for Playwright tests in development builds only.
-if (import.meta.env.DEV) {
+// Exposed for Playwright tests: dev builds, or production builds made with VITE_E2E_HOOKS=1.
+if (import.meta.env.DEV || import.meta.env.VITE_E2E_HOOKS === '1') {
   (window as unknown as { __rcjSim: SimClient }).__rcjSim = simClient;
 }

@@ -11,6 +11,7 @@ import {
   type SimEvent,
 } from '@rcj/protocol';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useProgramStore } from '../programs/programStore';
 import { simClient } from '../sim/simClient';
 import { useAppStore, type ViewMode } from '../state/store';
 
@@ -47,9 +48,12 @@ export function ControlPanel() {
   return (
     <aside className="absolute left-3 top-3 w-72 space-y-3 rounded-lg bg-neutral-950/85 p-4 text-sm shadow-xl backdrop-blur">
       <header>
-        <h1 className="text-base font-semibold">RCJ Soccer Simulator</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-base font-semibold">RCJ Soccer Simulator</h1>
+          <CodeToggle />
+        </div>
         <p className="text-xs text-neutral-400">
-          Phase 2 · development mode · <SimClock />
+          Phase 3 · development mode · <SimClock />
         </p>
       </header>
 
@@ -161,6 +165,19 @@ export function ControlPanel() {
         </ul>
       </div>
     </aside>
+  );
+}
+
+function CodeToggle() {
+  const open = useProgramStore((s) => s.panelOpen);
+  return (
+    <button
+      className={`rounded px-2 py-0.5 text-xs font-mono ${open ? 'bg-emerald-600' : 'bg-neutral-700 hover:bg-neutral-600'}`}
+      onClick={() => useProgramStore.getState().setPanelOpen(!open)}
+      aria-pressed={open}
+    >
+      {'</>'} Code
+    </button>
   );
 }
 
