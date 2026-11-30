@@ -29,7 +29,7 @@ export const FIELD_2018: FieldSpec = {
     innerHeight: 0.1, // R2018 §4.4: 10 cm high
     innerDepth: 0.074, // R2018 §4.4: 74 mm deep
     panelThickness: GOAL_PANEL_THICKNESS,
-    hasRoof: true, // ASSUMPTION(A14): "box shaped" read as closed on top
+    hasRoof: false, // ASSUMPTION(A14): open top (R2018 §4.4 cross-bar "to prevent robots from entering")
     crossBarHeight: 0.02, // R2018 §4.4: cross-bar height 2 cm, exactly over the white line
   },
   penaltyArea: {
@@ -60,7 +60,7 @@ export const FIELD_2026: FieldSpec = {
     innerHeight: 0.1, // F2026 §Goals: 10 cm high
     innerDepth: 0.074, // F2026 §Goals: 74 mm deep
     panelThickness: GOAL_PANEL_THICKNESS,
-    hasRoof: true, // ASSUMPTION(A14)
+    hasRoof: false, // ASSUMPTION(A14): open top (2026 App. A kicker test puts the robot inside the goal)
     crossBarHeight: null, // F2026 §Goals: no cross-bar specified
   },
   penaltyArea: {
