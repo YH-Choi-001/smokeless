@@ -22,7 +22,7 @@ test('loads cross-origin isolated, runs the sim, and switches field and view', a
   await page.screenshot({ path: `${SHOTS}/2026-3d.png` });
 
   // Shoot at the yellow goal; the physics layer reports the back-wall contact.
-  await page.getByRole('slider').fill('4');
+  await page.getByLabel('Shot speed').fill('4');
   await page.getByRole('button', { name: '→ Yellow' }).click();
   await expect(page.getByText(/ball hit yellow goal back wall/)).toBeVisible({ timeout: 10_000 });
 

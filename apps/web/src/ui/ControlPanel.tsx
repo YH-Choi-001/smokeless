@@ -1,5 +1,15 @@
 import { BALLS, getFieldSpec } from '@rcj/field-specs';
-import { SnapshotIndex, type BallType, type FieldEdition, type GoalColor } from '@rcj/protocol';
+import {
+  ROBOT_SLOTS,
+  RobotField,
+  SnapshotIndex,
+  robotOffset,
+  simYawToStudentDeg,
+  type BallType,
+  type FieldEdition,
+  type GoalColor,
+  type SimEvent,
+} from '@rcj/protocol';
 import { useEffect, useState, type ReactNode } from 'react';
 import { simClient } from '../sim/simClient';
 import { useAppStore, type ViewMode } from '../state/store';
@@ -39,7 +49,7 @@ export function ControlPanel() {
       <header>
         <h1 className="text-base font-semibold">RCJ Soccer Simulator</h1>
         <p className="text-xs text-neutral-400">
-          Phase 1 · development mode · <SimClock />
+          Phase 2 · development mode · <SimClock />
         </p>
       </header>
 
@@ -97,6 +107,8 @@ export function ControlPanel() {
         </div>
       </Row>
 
+      <RobotsSection />
+
       <Row label="Ball">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
@@ -108,6 +120,7 @@ export function ControlPanel() {
               value={s.shotSpeed}
               onChange={(e) => s.setShotSpeed(Number(e.target.value))}
               className="flex-1"
+              aria-label="Shot speed"
             />
             <span className="w-14 text-right tabular-nums">{s.shotSpeed.toFixed(1)} m/s</span>
           </div>
@@ -115,7 +128,14 @@ export function ControlPanel() {
             <Button onClick={() => shootAt('yellow')}>→ Yellow</Button>
             <Button onClick={() => shootAt('blue')}>→ Blue</Button>
             <Button onClick={randomKick}>Random</Button>
-            <Button onClick={() => simClient.send({ type: 'resetBall' })}>Reset</Button>
+            <Button
+              onClick={() => {
+                simClient.send({ type: 'resetBall' });
+                s.resetRobots();
+              }}
+            >
+              Reset
+            </Button>
           </div>
           <p className="text-xs text-neutral-400">Double-click the floor to place the ball.</p>
         </div>
@@ -135,13 +155,104 @@ export function ControlPanel() {
           {s.events.length === 0 && <li className="text-neutral-500">none yet</li>}
           {s.events.map(({ id, event }) => (
             <li key={id}>
-              {event.simTime.toFixed(2)} s · ball hit <GoalName goal={event.goal} /> goal back wall
+              {event.simTime.toFixed(2)} s · <EventText event={event} />
             </li>
           ))}
         </ul>
       </div>
     </aside>
   );
+}
+
+function RobotsSection() {
+  const deployed = useAppStore((s) => s.deployed);
+  const selected = useAppStore((s) => s.selectedSlot);
+  const driveSpeed = useAppStore((s) => s.driveSpeed);
+  const { setDeployed, selectSlot, setDriveSpeed } = useAppStore.getState();
+  return (
+    <div className="space-y-2">
+      <span className="text-xs uppercase tracking-wide text-neutral-400">Robots</span>
+      <div className="grid grid-cols-4 gap-1">
+        {Array.from({ length: ROBOT_SLOTS }, (_, slot) => (
+          <div
+            key={slot}
+            className={`rounded border p-1 text-center ${selected === slot ? 'border-emerald-500' : 'border-neutral-700'}`}
+          >
+            <button
+              className="w-full text-xs font-semibold"
+              onClick={() => selectSlot(slot)}
+              title="Drive this robot with the keyboard"
+            >
+              R{slot + 1}
+            </button>
+            <label className="mt-1 flex items-center justify-center gap-1 text-[10px] text-neutral-400">
+              <input
+                type="checkbox"
+                checked={deployed[slot]}
+                onChange={(e) => setDeployed(slot, e.target.checked)}
+                aria-label={`Deploy robot ${slot + 1}`}
+              />
+              field
+            </label>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-neutral-400">Drive</span>
+        <input
+          type="range"
+          min={30}
+          max={255}
+          step={5}
+          value={driveSpeed}
+          onChange={(e) => setDriveSpeed(Number(e.target.value))}
+          className="flex-1"
+          aria-label="Keyboard drive speed"
+        />
+        <span className="w-8 text-right tabular-nums">{driveSpeed}</span>
+      </div>
+      <RobotTelemetry slot={selected} />
+      <p className="text-xs text-neutral-400">
+        W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click floor moves R
+        {selected + 1}
+      </p>
+    </div>
+  );
+}
+
+function RobotTelemetry({ slot }: { slot: number }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const id = setInterval(() => {
+      const snap = simClient.latest;
+      const base = robotOffset(slot);
+      if (!snap || snap[base + RobotField.present] !== 1) {
+        setText(`R${slot + 1} is on the bench`);
+        return;
+      }
+      const heading = simYawToStudentDeg(snap[base + RobotField.yaw]!);
+      const speed = snap[base + RobotField.speed]!;
+      const drib = snap[base + RobotField.dribbler]! > 0 ? 'on' : 'off';
+      setText(
+        `R${slot + 1} · ${speed.toFixed(2)} m/s · heading ${heading.toFixed(0)}° · dribbler ${drib}`,
+      );
+    }, 100);
+    return () => clearInterval(id);
+  }, [slot]);
+  return <p className="text-xs tabular-nums text-neutral-300">{text}</p>;
+}
+
+function EventText({ event }: { event: SimEvent }) {
+  switch (event.kind) {
+    case 'ballTouchedGoalBack':
+      return (
+        <>
+          ball hit <GoalName goal={event.goal} /> goal back wall
+        </>
+      );
+    case 'kick':
+      return <>R{event.slot + 1} kicked</>;
+  }
 }
 
 function SimClock() {

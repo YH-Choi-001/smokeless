@@ -5,10 +5,12 @@ import { useAppStore } from '../state/store';
 import { Ball } from './Ball';
 import { Cameras } from './Cameras';
 import { FieldMeshes } from './FieldMeshes';
+import { Robots } from './Robots';
 
 export function FieldScene() {
   const edition = useAppStore((s) => s.config.fieldEdition);
   const ballType = useAppStore((s) => s.config.ballType);
+  const ruleSet = useAppStore((s) => s.config.ruleSet);
   const view = useAppStore((s) => s.view);
   const field = useMemo(() => buildFieldGeometry(getFieldSpec(edition)), [edition]);
 
@@ -29,6 +31,7 @@ export function FieldScene() {
       <Cameras view={view} field={field} />
       <FieldMeshes field={field} />
       <Ball type={ballType} />
+      <Robots ball={ballType} ruleSet={ruleSet} />
     </Canvas>
   );
 }

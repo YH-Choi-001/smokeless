@@ -56,3 +56,8 @@ class SimClient {
 }
 
 export const simClient = new SimClient();
+
+// Exposed for Playwright tests in development builds only.
+if (import.meta.env.DEV) {
+  (window as unknown as { __rcjSim: SimClient }).__rcjSim = simClient;
+}

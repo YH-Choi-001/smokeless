@@ -5,6 +5,7 @@ import { SimWorld } from '@rcj/sim-core';
  * Authoritative simulation loop (CLAUDE.md §2). Steps the fixed-timestep world to keep up
  * with wall-clock time × speed, and posts snapshots at ~60 Hz.
  */
+
 // Minimal typing of the dedicated-worker scope (the app's tsconfig uses the DOM lib).
 interface WorkerScope {
   postMessage(message: FromSimMessage, transfer: Transferable[]): void;
@@ -17,7 +18,6 @@ const SNAPSHOT_INTERVAL_MS = 1000 / 60;
 const MAX_BACKLOG_S = 0.1;
 
 let world: SimWorld | null = null;
-let initToken = 0;
 let running = true;
 let speed = 1;
 let accumulator = 0;
@@ -63,50 +63,61 @@ function tick(): void {
   }
 }
 
-scope.onmessage = async (e: MessageEvent<ToSimMessage>) => {
-  const msg = e.data;
-  try {
-    switch (msg.type) {
-      case 'init': {
-        const token = ++initToken;
-        const next = await SimWorld.create(msg.config);
-        if (token !== initToken) {
-          next.dispose();
-          return;
-        }
-        world?.dispose();
-        world = next;
-        accumulator = 0;
-        pendingEvents = [];
-        post({ type: 'ready', config: msg.config });
-        postSnapshot();
-        break;
-      }
-      case 'setRunning':
-        running = msg.running;
-        break;
-      case 'setSpeed':
-        speed = msg.speed;
-        break;
-      case 'step':
-        stepWorld(msg.steps);
-        postSnapshot();
-        break;
-      case 'resetBall':
-        world?.resetBall();
-        postSnapshot();
-        break;
-      case 'placeBall':
-        world?.placeBall(msg.x, msg.z);
-        postSnapshot();
-        break;
-      case 'setBallVelocity':
-        world?.setBallVelocity(msg.vx, msg.vz);
-        break;
+async function handle(msg: ToSimMessage): Promise<void> {
+  switch (msg.type) {
+    case 'init': {
+      const next = await SimWorld.create(msg.config, msg.robots);
+      world?.dispose();
+      world = next;
+      accumulator = 0;
+      pendingEvents = [];
+      post({ type: 'ready', config: msg.config });
+      postSnapshot();
+      return;
     }
-  } catch (err) {
-    post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+    case 'setRunning':
+      running = msg.running;
+      return;
+    case 'setSpeed':
+      speed = msg.speed;
+      return;
+    case 'step':
+      stepWorld(msg.steps);
+      postSnapshot();
+      return;
+    case 'resetBall':
+      world?.resetBall();
+      return;
+    case 'placeBall':
+      world?.placeBall(msg.x, msg.z);
+      return;
+    case 'setBallVelocity':
+      world?.setBallVelocity(msg.vx, msg.vz);
+      return;
+    case 'deployRobot':
+      world?.deployRobot(msg.slot, msg.pose);
+      return;
+    case 'benchRobot':
+      world?.benchRobot(msg.slot);
+      return;
+    case 'placeRobot':
+      world?.placeRobot(msg.slot, msg.pose);
+      return;
+    case 'setRobotCommand':
+      world?.setRobotCommand(msg.slot, msg.command);
+      return;
   }
+}
+
+// Messages are handled strictly in order, even though `init` is asynchronous.
+let queue: Promise<void> = Promise.resolve();
+scope.onmessage = (e: MessageEvent<ToSimMessage>) => {
+  const msg = e.data;
+  queue = queue
+    .then(() => handle(msg))
+    .catch((err: unknown) => {
+      post({ type: 'error', message: err instanceof Error ? err.message : String(err) }, []);
+    });
 };
 
 setInterval(tick, 4);

@@ -1,0 +1,55 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const SHOTS = 'test-results/screenshots';
+
+/** Reads a robot field from the latest snapshot via the dev-only `window.__rcjSim` hook. */
+async function robotField(page: Page, slot: number, field: number): Promise<number> {
+  return page.evaluate(
+    ([s, f]) => {
+      const sim = (window as unknown as { __rcjSim: { latest: Float32Array | null } }).__rcjSim;
+      return sim.latest ? sim.latest[12 + s! * 8 + f!]! : NaN;
+    },
+    [slot, field],
+  );
+}
+
+test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without errors', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+  await page.goto('/');
+  await expect.poll(() => robotField(page, 0, 0)).toBe(1); // R1 deployed by default
+  const x0 = await robotField(page, 0, 1);
+
+  // Drive forward (towards +X) for a moment.
+  await page.locator('canvas').click({ position: { x: 900, y: 700 } });
+  await page.keyboard.down('w');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('w');
+  await expect.poll(() => robotField(page, 0, 1)).toBeGreaterThan(x0 + 0.3);
+
+  // Turn clockwise with E: student heading moves off 0.
+  await page.keyboard.down('e');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('e');
+  await expect(page.getByText(/heading (?!0°)\d+°/)).toBeVisible();
+
+  // Dribbler on, then kick.
+  await page.keyboard.press('f');
+  await expect(page.getByText(/dribbler on/)).toBeVisible();
+  await page.keyboard.press(' ');
+
+  // Deploy robot 3.
+  await page.getByLabel('Deploy robot 3').check();
+  await expect.poll(() => robotField(page, 2, 0)).toBe(1);
+
+  await page.screenshot({ path: `${SHOTS}/robots-3d.png` });
+  await page.getByRole('button', { name: '2D' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}/robots-2d.png` });
+
+  expect(errors).toEqual([]);
+});

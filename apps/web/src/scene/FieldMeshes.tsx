@@ -8,7 +8,9 @@ import {
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { RobotField, robotOffset } from '@rcj/protocol';
 import { simClient } from '../sim/simClient';
+import { useAppStore } from '../state/store';
 import { createCarpetTexture } from './carpetTexture';
 import { SURFACE_COLORS } from './colors';
 
@@ -45,9 +47,18 @@ function Carpet({ field }: { field: FieldGeometry }) {
   );
   useEffect(() => () => texture.dispose(), [texture]);
 
-  // Dev-mode convenience: double-click the floor to put the ball there.
+  // Dev-mode convenience: double-click the floor to put the ball there;
+  // Shift + double-click moves the selected robot there, keeping its heading.
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    if (e.nativeEvent.shiftKey) {
+      const slot = useAppStore.getState().selectedSlot;
+      const snap = simClient.latest;
+      if (!snap || snap[robotOffset(slot) + RobotField.present] !== 1) return;
+      const yaw = snap[robotOffset(slot) + RobotField.yaw]!;
+      simClient.send({ type: 'placeRobot', slot, pose: { x: e.point.x, z: e.point.z, yaw } });
+      return;
+    }
     simClient.send({ type: 'placeBall', x: e.point.x, z: e.point.z });
   };
 
