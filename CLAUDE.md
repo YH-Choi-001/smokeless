@@ -227,6 +227,14 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 - **Integration:** ball CCD on, physics at ≥ 500 Hz by default (configurable), render interpolated.
 
 ### Robot programs
+- **Compile gate** (owner requirement, enforced in `apps/web/src/programs/programStore.ts`).
+  - The simulation runs only while every robot on the field runs code compiled from its current
+    source. Otherwise **Run/Step are disabled** and a running sim is paused (code edited,
+    uncompiled robot deployed).
+  - The Sim row's **Compile** button compiles every robot on the field that needs it.
+  - In development mode a compiled program is loaded straight away and waits on the paused
+    sim; in a match it starts on the whistle.
+  - To keyboard-drive a robot, stop its program in the code panel.
 - **Virtual time.** Every host call charges virtual time to the robot's clock
   (`packages/robot-runtime/src/costs.ts`, A23). Each `loop()` pass costs 10 µs. `millis()` is
   time since the program started.

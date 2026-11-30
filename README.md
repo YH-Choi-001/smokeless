@@ -38,5 +38,7 @@ Phases 1–5 are done:
 
 - Development and competition modes, rule-set choice, teams (1v0…2v2), match setup, kick-offs,
   half-time side swap, a scoreboard and countdown timers. Programs start on the referee's whistle.
+- The simulation runs only when every robot on the field has compiled code: **Compile** (Sim row)
+  compiles them all, and Run stays disabled until it succeeds.
 
 Next is phase 6: the referee, with 2018 and 2026 rule detectors and an auto/human referee toggle.
