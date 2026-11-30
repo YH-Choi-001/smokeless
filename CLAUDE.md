@@ -327,10 +327,15 @@ E2E screenshots land in `test-results/screenshots/` (git-ignored). Look at them 
 
 **Deploy** (Cloudflare Workers static assets, `wrangler.jsonc`; live at
 https://smokeless.yhchoi.top):
-```bash
-pnpm exec wrangler login                                  # once
-CLOUDFLARE_ACCOUNT_ID=<account id> pnpm deploy:cf          # build + upload
-```
+- **CD:** Cloudflare Workers Builds deploys every push to `main`. Build command `pnpm build:cf`
+  (lint, typecheck, unit tests, then build: a failing check never deploys), deploy command
+  `pnpm exec wrangler deploy`. Node comes from `.node-version`. Browser E2E tests do not run
+  there; run them locally before pushing.
+- Manual deploy, if ever needed:
+  ```bash
+  pnpm exec wrangler login                                  # once
+  CLOUDFLARE_ACCOUNT_ID=<account id> pnpm deploy:cf          # build + upload
+  ```
 - The account ID stays out of the repo; pass it in the environment.
 - Cloudflare refuses files over 25 MiB. The build splits bigger assets (the compiler's LLVM
   wasm and sysroot) into parts (`apps/web/splitAssets.ts`); `src/compile/splitFetch.ts` joins
