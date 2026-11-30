@@ -323,6 +323,17 @@ pnpm lint && pnpm typecheck
 
 E2E screenshots land in `test-results/screenshots/` (git-ignored). Look at them after visual changes.
 
+**Deploy** (Cloudflare Workers static assets, `wrangler.jsonc`; live at
+https://smokeless.yhchoi.top):
+```bash
+pnpm exec wrangler login                                  # once
+CLOUDFLARE_ACCOUNT_ID=<account id> pnpm deploy:cf          # build + upload
+```
+- The account ID stays out of the repo; pass it in the environment.
+- Cloudflare refuses files over 25 MiB. The build splits bigger assets (the compiler's LLVM
+  wasm and sysroot) into parts (`apps/web/splitAssets.ts`); `src/compile/splitFetch.ts` joins
+  them in the compiler worker. Headers come from `apps/web/public/_headers`.
+
 `SharedArrayBuffer` requires cross-origin isolation:
 - Serve `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
 - On hosts that can't set headers (e.g. GitHub Pages), use `coi-serviceworker`.

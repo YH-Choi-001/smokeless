@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { splitLargeAssets } from './splitAssets';
+import { splitLargeAssets } from './splitAssets.ts';
 
 // SharedArrayBuffer (robot lockstep, phase 3) needs cross-origin isolation (CLAUDE.md §5).
 const crossOriginIsolation = {

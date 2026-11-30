@@ -4,6 +4,8 @@
 
 RCJ Soccer Simulator. Open source under the [MIT License](LICENSE).
 
+**Try it: <https://smokeless.yhchoi.top>** (a recent desktop Chrome, Edge or Firefox).
+
 A browser-only 3D simulator for RoboCup Junior Soccer Lightweight / Infrared. Students
 program robots in Arduino C++ against the Jason robot API.
 
