@@ -335,6 +335,21 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(calls[0]!).toBeGreaterThan(10 + 2 + count - 0.05);
   });
 
+  it('calls lack of progress on a robot pinning the ball against a wall', () => {
+    // 2018: the 30 cm outer area puts a robot that pins the ball at the wall completely beyond
+    // the line (out of bounds), and the ball outside the field is "out of reach" (§1.10).
+    if (rs === '2018') return;
+    const count = 3; // 2026 §2.7.2
+    const ballR = 0.021;
+    const wallZ = sw + spec.outerArea;
+    const ball = { x: 0.3, z: wallZ - ballR };
+    const robot = { slot: 0, x: 0.3, z: ball.z - R - ballR };
+    const early = hold(rs, [robot], ball, 10, 10 + 2 + count - 0.05);
+    expect(early.commands).toEqual([]);
+    const due = hold(rs, [robot], ball, 10 + 2 + count, 10 + 2 + count, early.state);
+    expect(due.commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
+  });
+
   it('does not call lack of progress on a robot holding a still ball, or on a contest that moves', () => {
     const ballR = 0.021;
     const held = hold(rs, [{ slot: 0, x: 0.3 - R - ballR, z: 0.2 }], { x: 0.3, z: 0.2 }, 10, 20);

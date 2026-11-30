@@ -21,6 +21,7 @@ import {
   diskInGoalMouth,
   diskPartlyInPenalty,
   diskTouchesWall,
+  wallsTouchingDisc,
   goalSide,
   inPlayingField,
   penaltyAreaSdf,
@@ -565,17 +566,18 @@ function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeR
   if (robots.length > 0 && view.t - Math.max(state.ballAnchor.t, state.lastBallTouch) >= due)
     return true;
 
-  // Contested: two robots pressing on the ball from roughly opposite sides.
+  // Contested: a robot pressing on the ball against another robot or a wall (owner, 2026-11-30)
+  // from roughly the opposite side. Directions are from the ball; walls come after the robots.
+  const pressers: Point2[] = touching.map((r) => ({ x: r.x - ball.x, z: r.z - ball.z }));
+  const robotCount = pressers.length;
+  if (robotCount > 0)
+    pressers.push(...wallsTouchingDisc(view.spec, ball.x, ball.z, ball.radius, P.contactMargin));
   let opposed = false;
-  for (let i = 0; i < touching.length && !opposed; i++) {
-    for (let j = i + 1; j < touching.length && !opposed; j++) {
-      const a = touching[i]!;
-      const b = touching[j]!;
-      const ax = a.x - ball.x;
-      const az = a.z - ball.z;
-      const bx = b.x - ball.x;
-      const bz = b.z - ball.z;
-      const cos = (ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1);
+  for (let i = 0; i < robotCount && !opposed; i++) {
+    for (let j = i + 1; j < pressers.length && !opposed; j++) {
+      const a = pressers[i]!;
+      const b = pressers[j]!;
+      const cos = (a.x * b.x + a.z * b.z) / (Math.hypot(a.x, a.z) * Math.hypot(b.x, b.z) || 1);
       opposed = cos <= L.opposedCos;
     }
   }

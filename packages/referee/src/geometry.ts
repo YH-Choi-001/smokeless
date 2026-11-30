@@ -70,6 +70,26 @@ export function diskTouchesWall(
   return Math.abs(x) + r >= hx - margin || Math.abs(z) + r >= hz - margin;
 }
 
+/**
+ * Unit directions from a disc (the ball) towards each field wall it touches. The end walls are
+ * open across the goal mouth. Used to see a ball pinned against a wall by a robot.
+ */
+export function wallsTouchingDisc(
+  spec: FieldSpec,
+  x: number,
+  z: number,
+  r: number,
+  margin: number,
+): Point2[] {
+  const hx = spec.playLength / 2 + spec.outerArea;
+  const hz = spec.playWidth / 2 + spec.outerArea;
+  const out: Point2[] = [];
+  if (Math.abs(x) + r >= hx - margin && Math.abs(z) >= spec.goal.innerWidth / 2)
+    out.push({ x: Math.sign(x), z: 0 });
+  if (Math.abs(z) + r >= hz - margin) out.push({ x: 0, z: Math.sign(z) });
+  return out;
+}
+
 /** Point inside the playing field (to the outer edge of the white line). */
 export function inPlayingField(spec: FieldSpec, x: number, z: number): boolean {
   return Math.abs(x) <= spec.playLength / 2 && Math.abs(z) <= spec.playWidth / 2;
