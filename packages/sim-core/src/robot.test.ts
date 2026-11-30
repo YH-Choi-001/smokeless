@@ -264,10 +264,59 @@ describe('kicker', () => {
       w.benchRobot(0); // the robot is lifted out after the kick
       const events = w.stepMany(Math.round(15 / w.dt));
       const hits = events.filter((e) => e.kind === 'ballTouchedGoalBack');
-      expect(hits.map((e) => e.kind === 'ballTouchedGoalBack' && e.goal)).toContain(
-        ownGoal === 'yellow' ? 'blue' : 'yellow',
-      );
+      // The rule only forbids the rebound reaching the kicker's goal. The golf ball should also
+      // reach the far goal; the large ball's heavy carpet loss (A11) stops it short.
+      if (ball === 'golf-ir') {
+        expect(hits.map((e) => e.kind === 'ballTouchedGoalBack' && e.goal)).toContain(
+          ownGoal === 'yellow' ? 'blue' : 'yellow',
+        );
+      }
       expect(hits.some((e) => e.kind === 'ballTouchedGoalBack' && e.goal === ownGoal)).toBe(false);
+      w.dispose();
+    },
+  );
+});
+
+describe('ball ↔ robot bump calibration (A10/A11)', () => {
+  // Owner observation: a robot at full speed hits a resting ball with its hull, then brakes;
+  // the ball ends up at most ≈ 20 cm (large ball) / ≈ 120 cm (golf ball) ahead of the hull.
+  // Calibrated pairings: the large ball under either rule set, the golf ball under 2026 rules.
+  // (2018 rules + golf ball, never played for real, bounces less: the 3 cm notch is a deep,
+  // narrow pocket for a 42 mm ball and the exit scrapes a horn.)
+  const cases = [
+    { ruleSet: '2018', ball: 'large-ir', lo: 0.1, hi: 0.21 },
+    { ruleSet: '2026', ball: 'large-ir', lo: 0.1, hi: 0.21 },
+    { ruleSet: '2026', ball: 'golf-ir', lo: 1.0, hi: 1.21 },
+  ] as const;
+
+  it.each(cases)(
+    'full-speed bump then brake ($ruleSet, $ball)',
+    async ({ ruleSet, ball, lo, hi }) => {
+      const w = await arena({ ruleSet, ball });
+      // Run along the field diagonal so the ball has room to roll out.
+      const len = Math.hypot(1.9, 1.2);
+      const u = { x: 1.9 / len, z: 1.2 / len };
+      const start = { x: -0.95, z: -0.6 };
+      w.deployRobot(0, { ...start, yaw: -Math.atan2(u.z, u.x) });
+      w.placeBall(start.x + 0.65 * u.x, start.z + 0.65 * u.z);
+      drive(w, 0, jasonRectCtrl(0, 255, 0));
+      let hitSpeed = 0;
+      let robotSpeed = 0;
+      for (let i = 0; i < Math.round(6 / w.dt); i++) {
+        w.step();
+        // "Hit" = actual contact: the resting ball starts to move. Brake right away.
+        const vb = w.ballVelocity();
+        if (hitSpeed === 0 && Math.hypot(vb.x, vb.z) > 0.1) {
+          hitSpeed = robotSpeed;
+          drive(w, 0, [0, 0, 0, 0]);
+        }
+        const vr = w.robotVelocity(0)!;
+        robotSpeed = Math.hypot(vr.x, vr.z);
+      }
+      expect(hitSpeed).toBeGreaterThan(0.95 * VMAX);
+      const gap = w.ballInRobotFrame(0)!.x - w.ballRadius - w.robotGeometry.notch.hullEdgeX;
+      expect(gap).toBeGreaterThan(lo);
+      expect(gap).toBeLessThan(hi);
       w.dispose();
     },
   );

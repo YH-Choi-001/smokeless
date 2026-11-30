@@ -49,6 +49,9 @@ export function applyMaterial(
   const m = PHYSICS_MATERIALS[id];
   desc.setFriction(m.friction).setRestitution(m.restitution);
   if (m.frictionCombine === 'min') desc.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+  if (m.restitutionCombine === 'min') {
+    desc.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
+  }
   return desc;
 }
 
@@ -119,9 +122,12 @@ export class SimRobot {
     }
 
     const d = geometry.drum;
+    // ASSUMPTION(A22): the dribbler is compliantly mounted, so it does not take rigid impacts:
+    // a bumped ball rebounds off the back plate. The drum is a sensor; sim-core applies its grip.
     this.drum = world.createCollider(
       applyMaterial(
         RAPIER.ColliderDesc.cylinder(d.halfLength, d.radius)
+          .setSensor(true)
           .setDensity(0)
           // Rapier cylinders run along local Y; rotate the axis onto robot-local Z.
           .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })

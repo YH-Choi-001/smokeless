@@ -36,7 +36,13 @@ describe('SimWorld', () => {
     // A launched (non-spinning) solid sphere slides until rolling at 5/7 · v0, then decelerates
     // at c_rr · g. Allow some slack for the short sliding phase.
     const vRoll = (5 / 7) * v0;
-    const expected = (vRoll * vRoll) / (2 * w.ball.rollingResistance * GRAVITY);
+    // Stopping distance under a = c·g + k·v (A11): v/k − (c·g/k²)·ln(1 + k·v/(c·g)).
+    const cg = w.ball.rollingResistance * GRAVITY;
+    const k = w.ball.rollingDrag;
+    const expected =
+      k > 0
+        ? vRoll / k - (cg / (k * k)) * Math.log(1 + (k * vRoll) / cg)
+        : (vRoll * vRoll) / (2 * cg);
     const travelled = w.ballPosition().z;
     expect(travelled).toBeGreaterThan(0.85 * expected);
     expect(travelled).toBeLessThan(1.25 * expected + 0.02);
@@ -52,8 +58,8 @@ describe('SimWorld', () => {
         [1, 'yellow'],
         [-1, 'blue'],
       ] as const) {
-        w.placeBall(side * (gl - 0.4), 0);
-        w.setBallVelocity(side * 2, 0);
+        w.placeBall(side * (gl - 0.3), 0);
+        w.setBallVelocity(side * 5, 0);
         const events = w.stepMany(steps(w, 1));
         expect(events.map((e) => e.kind === 'ballTouchedGoalBack' && e.goal)).toContain(goal);
       }
@@ -98,7 +104,8 @@ describe('SimWorld', () => {
     async (edition) => {
       const w = await make(edition);
       const hz = w.field.innerWidth / 2;
-      w.setBallVelocity(0, 2);
+      w.placeBall(0, hz - 0.35);
+      w.setBallVelocity(0, 4);
       let maxZ = -Infinity;
       let reversed = false;
       for (let i = 0; i < steps(w, 2); i++) {

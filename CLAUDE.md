@@ -204,8 +204,9 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
     traction (μ·N). Traction is normally the binding limit.
   - The roller axis has low friction.
   - The caps keep pushing and collisions physical. No torque–speed droop or battery sag is modelled.
-- **Rolling resistance:** Rapier has none, so ball rolling resistance on carpet is an explicit
-  opposing force and torque.
+- **Rolling resistance:** Rapier has none, so `sim-core` applies carpet loss explicitly as a
+  deceleration a = c₀·g + k·v. Both terms are per ball (A11), calibrated to the owner's
+  bump observation.
 - **Wedge:** model it (incline at the exterior wall, none inside goals in 2026), so balls roll back.
 - **Robot body:** the chassis is a dynamic body with tilt locked. It rests on a frictionless
   skid layer, so only the wheel model propels it.
@@ -218,8 +219,9 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 - **Dribbler:**
   - The drum's contact point is **45° above the ball centre** when the ball sits fully in the
     capture zone, so the drum height depends on the selected ball. It is derived in `field-specs`.
-  - Rapier sees the drum as frictionless. `sim-core` applies moving-surface friction itself:
-    backspin, capped by μ·N with a compression preload (A22).
+  - The drum is compliantly mounted: a Rapier **sensor**, so bumped balls rebound off the back plate.
+    When powered, `sim-core` applies moving-surface friction itself: backspin, capped by μ × preload.
+    An unpowered drum free-wheels (A22).
   - **Keep μ < 1:** at a 45° contact, μ ≥ 1 lets the drum pull the ball in without limit.
 - **Integration:** ball CCD on, physics at ≥ 500 Hz by default (configurable), render interpolated.
 

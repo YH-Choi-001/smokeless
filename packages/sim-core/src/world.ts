@@ -7,6 +7,7 @@ import RAPIER, {
 import {
   GRAVITY,
   ROBOT_PROFILE,
+  ballColliderRestitution,
   buildFieldGeometry,
   buildRobotGeometry,
   getBallSpec,
@@ -98,7 +99,7 @@ export class SimWorld {
           .setMass(this.ball.mass)
           .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
         'ball',
-      ),
+      ).setRestitution(ballColliderRestitution(this.ball.robotRestitution)),
       this.ballBody,
     );
   }
@@ -279,15 +280,8 @@ export class SimWorld {
    * own velocity. The impulse removes the tangential slip, capped by μ·N.
    */
   private applyDribbler(robot: SimRobot): void {
-    let normalImpulse = 0;
-    let touching = false;
-    this.world.contactPair(robot.drum, this.ballCollider, (manifold) => {
-      for (let i = 0; i < manifold.numContacts(); i++) {
-        if (manifold.contactDist(i) <= 0.001) touching = true;
-        normalImpulse += manifold.contactImpulse(i);
-      }
-    });
-    if (!touching) return;
+    // ASSUMPTION(A22): an unpowered drum free-wheels on its bearings and never grips the ball.
+    if (robot.command.dribbler <= 0) return;
 
     const { dribbler: cfg } = ROBOT_PROFILE;
     const pose = robot.pose();
@@ -296,12 +290,17 @@ export class SimWorld {
     const dc = localToWorld(yaw, d.center.x, d.center.z);
     const drumCenter = { x: pose.x + dc.x, y: pose.y + d.center.y, z: pose.z + dc.z };
     const b = this.ballBody.translation();
-    // Contact normal from drum axis to ball centre (ignore the axial component).
+    // Contact normal from the drum axis to the ball centre (axial component removed).
     const axis = localToWorld(yaw, 0, 1);
     const axisW = { x: axis.x, y: 0, z: axis.z };
-    let n = { x: b.x - drumCenter.x, y: b.y - drumCenter.y, z: b.z - drumCenter.z };
-    const along = n.x * axisW.x + n.z * axisW.z;
-    n = normalize({ x: n.x - along * axisW.x, y: n.y, z: n.z - along * axisW.z });
+    const rel = { x: b.x - drumCenter.x, y: b.y - drumCenter.y, z: b.z - drumCenter.z };
+    const along = rel.x * axisW.x + rel.z * axisW.z;
+    const radial = { x: rel.x - along * axisW.x, y: rel.y, z: rel.z - along * axisW.z };
+    // The drum is a sensor (compliant mount), so contact is geometric: the ball must be within
+    // the rubber's squish range of the drum surface and within the drum's length.
+    const gap = Math.hypot(radial.x, radial.y, radial.z) - d.radius - this.ballRadius;
+    if (gap > DRUM_SQUISH || Math.abs(along) > d.halfLength) return;
+    const n = normalize(radial);
     const contact = {
       x: drumCenter.x + n.x * d.radius + along * axisW.x,
       y: drumCenter.y + n.y * d.radius,
@@ -330,7 +329,7 @@ export class SimWorld {
     // Effective mass of a solid sphere at its surface for tangential impulses: 2m/7.
     const mEff = (2 * this.ball.mass) / 7;
     let j = { x: mEff * slip.x, y: mEff * slip.y, z: mEff * slip.z };
-    const cap = cfg.mu * Math.max(normalImpulse, cfg.preloadN * this.dt);
+    const cap = cfg.mu * cfg.preloadN * this.dt;
     const mag = Math.hypot(j.x, j.y, j.z);
     if (mag > cap) j = { x: (j.x * cap) / mag, y: (j.y * cap) / mag, z: (j.z * cap) / mag };
     this.ballBody.applyImpulseAtPoint(j, contact, true);
@@ -400,7 +399,9 @@ export class SimWorld {
     const v = this.ballBody.linvel();
     const w = this.ballBody.angvel();
     const speed = Math.hypot(v.x, v.y, v.z);
-    const dv = this.ball.rollingResistance * GRAVITY * this.dt;
+    // a = c₀·g + k·v: constant carpet resistance plus a speed-proportional pile loss (A11).
+    const decel = (s: number) => this.ball.rollingResistance * GRAVITY + this.ball.rollingDrag * s;
+    const dv = decel(speed) * this.dt;
     if (speed > 1e-9) {
       const k = Math.max(0, speed - dv) / speed;
       this.ballBody.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true);
@@ -409,7 +410,7 @@ export class SimWorld {
       // Pure spin in place: decay it at the same rate expressed at the contact point.
       const spin = Math.hypot(w.x, w.y, w.z) * this.ballRadius;
       if (spin > 1e-9) {
-        const k = Math.max(0, spin - dv) / spin;
+        const k = Math.max(0, spin - decel(spin) * this.dt) / spin;
         this.ballBody.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
       }
     }
@@ -436,6 +437,9 @@ export class SimWorld {
     return d < base ? rise * (1 - d / base) : 0;
   }
 }
+
+/** How far (m) the drum rubber can reach to grip a ball (compression range). ASSUMPTION(A22). */
+const DRUM_SQUISH = 0.002;
 
 function checkSlot(slot: number): void {
   if (!Number.isInteger(slot) || slot < 0 || slot >= ROBOT_SLOTS) {
