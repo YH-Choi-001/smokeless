@@ -115,8 +115,8 @@ Custom on top of Rapier:
 
 ### 2.4 Referee: **pure reducers**
 - **Match flow** (built in phase 5): `setup → kickoff → playing ⇄ kickoff (after a goal) → halftime → kickoff (2nd half) → … → finished`. It covers the clock (countdown or count-up), score, side swap, second-half kick-off and the 2018 10-goal end; 2026 trims the final score instead.
-- **Per-robot machine**: `active → outOfBounds(timer) | damaged(timer) → awaitingReentry → active`.
-- **Rule sets**: 2018 and 2026 are both implemented in full, and the user picks one (default = field edition). Rule detectors are pure functions over snapshots.
+- **Referee** (built in phase 6, `referee.ts`): penalties (`outOfBounds` / `damaged` with a countdown, removed from the field, returned to a free neutral spot by the rule set's choice), goals, pushed out, pushing, multiple defence, lack of progress, the 2018 goalie, goal-entry and out-of-reach rules, and unresponsive programs as damaged robots.
+- **Rule sets**: 2018 and 2026 are both implemented, and the user picks one (default = field edition). Rule detectors are pure functions over a `RefereeView` built from the snapshot.
 - **Mode toggle**:
   - **Auto**: detectors feed events, and the UI only offers pause/resume.
   - **Human**: detectors are off, and the UI referee panel is the only event source.
@@ -145,10 +145,10 @@ in the snapshot's sensor block for the overlay.
 | Incomplete 2018 source (draft rules) | Values cite the draft. Replace them when the final 2018 rules are found. Tracked in `docs/rules/README.md` |
 
 ## 4. Phased delivery (suggested)
-1. **Skeleton**: monorepo; Vite + R3F; 2026 and 2018 fields from spec; Rapier world with ball, walls, wedges and goals; 2D/3D toggle.
-2. **Robot body**: omni-drive model, keyboard test driver, kicker, dribbler, collisions, calibration scenes.
+1. **Skeleton** ✅: monorepo; Vite + R3F; 2026 and 2018 fields from spec; Rapier world with ball, walls, wedges and goals; 2D/3D toggle.
+2. **Robot body** ✅: omni-drive model, keyboard test driver, kicker, dribbler, collisions, calibration scenes.
 3. **Toolchain** ✅: firmware runtime (Arduino core subset + Jason), in-browser clang compile and link, robot workers, lockstep virtual time, Serial console, Monaco editor, sketches saved in IndexedDB.
-4. **Sensors**: IR ring, ultrasonic, MPU, 32 grayscale, with debug overlays.
+4. **Sensors** ✅: IR ring, ultrasonic, MPU, 32 grayscale, with debug overlays.
 5. **Slots and modes** ✅: 4 robot slots, development/competition mode switch, rule-set choice, team assignment (1v0…2v2), match setup (halves, break, timers, coin toss), kick-off placement, whistle-started programs, scoreboard.
-6. **Referee**: 2018 and 2026 rule sets (user-selectable), auto/human toggle, timers, penalties, match records.
+6. **Referee** ✅: 2018 and 2026 rule sets (user-selectable), auto/human toggle, timers, penalties, match records.
 7. **Polish**: replays, camera presets, sim speed control, workspace import/export (ready for a future records server).

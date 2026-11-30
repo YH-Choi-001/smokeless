@@ -135,7 +135,7 @@ packages/protocol/        Shared types + zod schemas: configs, snapshots, SAB la
 packages/field-specs/     2018 / 2026 field specs, ball specs, robot profile (typed data + citations)
 packages/sim-core/        World build, fixed-step loop, omni-drive, kicker, dribbler, snapshots
 packages/sensors/         IR ring, ultrasonic, MPU-6050, grayscale models (noise, latency, rate)
-packages/referee/         Match reducer (halves, clock, score, kick-offs), kick-off placement; rule sets (phase 6)
+packages/referee/         Match reducer (halves, clock, score, kick-offs), kick-off placement, 2018/2026 referee
 packages/robot-runtime/   WASM host (WASI shim + robot imports), SAB lockstep channel, cost model, direct (test) channel
 packages/compiler/        .ino preprocessing, compile/link with @yowasp/clang (Node or browser), diagnostics
 firmware/                 @rcj/firmware: C++ runtime sources, compiled by @rcj/compiler on first use
@@ -270,12 +270,22 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   - Commands: `placeForKickoff`, `haltRobots`, `releaseRobots`.
   - Team robots are held idle outside play. On the whistle the main thread restarts each team
     robot's last compiled program from `setup()`; every stoppage stops them.
-- **Rule sets** (phase 6) live in `packages/referee/src/rules-2018/` and `rules-2026/`.
-  - Detectors emit the same `MatchEvent`s the human referee's buttons do.
-  - One rule = one module with tests, naming the rule section it implements.
+- **Referee** (`packages/referee/src/referee.ts`, geometry in `geometry.ts`) is pure too:
+  `stepReferee(view, state, match)` (auto) and `applyHumanCall(view, state, match, call)` (human)
+  return `RefereeCommand`s (`removeRobot`, `placeRobot`, `placeBall`) plus `MatchEvent`s (goal,
+  neutral kick-off) for the match reducer.
+  - Both paths go through one **executor** (penalise, return, move the ball, pushing, lack of
+    progress, multiple defence), so a human call and an automatic call have the same effect.
+  - Each rule branches on the rule set where 2018 and 2026 differ, and cites its section in the
+    log text and comments. Tests run per rule set (`referee.test.ts`), plus a 2v2 soak test
+    against `SimWorld` (`soak.test.ts`) that guards against call spam and checks determinism.
+  - In **auto** mode the sim worker also blows the whistle 2 s after each kick-off placement;
+    the human can only pause. In **human** mode detectors are off and the referee panel is the only source.
 - Judgement calls (pushing, "substantially affects play", damaged robot, lack-of-progress
-  count) use configurable heuristics in **auto** mode.
-- Every decision is a timestamped event shown in the UI and stored in the match record.
+  count, pushed out) use the heuristics in `params.ts` (A29).
+- Every decision is a timestamped log entry shown in the UI. At full time the match record
+  (config, referee mode, sketch SHA-256s, log, score; `schemaVersion` 1) is saved to IndexedDB
+  and can be downloaded (`apps/web/src/storage/matchRecords.ts`).
 
 ---
 

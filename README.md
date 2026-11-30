@@ -20,7 +20,7 @@ pnpm test:e2e   # browser smoke test (needs Google Chrome)
 
 ## Status
 
-Phases 1–5 are done:
+Phases 1–6 are done:
 - 2018 and 2026 fields generated from cited spec data.
 - Rapier physics for the ball, walls, wedges and goals.
 - Simulation in a Web Worker, with 2D/3D views.
@@ -41,4 +41,9 @@ Phases 1–5 are done:
 - The simulation runs only when every robot on the field has compiled code: **Compile** (Sim row)
   compiles them all, and Run stays disabled until it succeeds.
 
-Next is phase 6: the referee, with 2018 and 2026 rule detectors and an auto/human referee toggle.
+- A referee for the 2018 or 2026 rules: **Auto** (calls everything, whistles kick-offs; you can
+  only pause) or **Human** (you make every call from the referee panel; double-click the field to
+  place the ball, Shift+double-click to place the selected robot). Penalties with countdowns, a
+  decision log, and a downloadable match record saved locally at full time.
+
+Next is phase 7: polish (replays, camera presets, workspace import/export).
