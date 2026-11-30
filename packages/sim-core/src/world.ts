@@ -9,6 +9,9 @@ import {
   ROBOT_PROFILE,
   ballColliderRestitution,
   buildFieldGeometry,
+  buildMarkings,
+  markingAt,
+  type MarkingPrimitive,
   buildRobotGeometry,
   getBallSpec,
   getFieldSpec,
@@ -18,13 +21,16 @@ import {
   type RobotGeometry,
   type SolidPrimitive,
 } from '@rcj/field-specs';
+import { SensorSuite, deriveSeed, type RayHit, type SensorWorld } from '@rcj/sensors';
 import {
   ROBOT_SLOTS,
   RobotField,
   SNAPSHOT_LENGTH,
   SimConfigSchema,
   SnapshotIndex,
+  SensorFrame,
   robotOffset,
+  sensorOffset,
   type RobotCommand,
   type RobotPlacement,
   type RobotPose,
@@ -67,6 +73,15 @@ export class SimWorld {
   private readonly carpetColliders: Collider[] = [];
   private readonly tags = new Map<number, ColliderTag>();
   private readonly robots: (SimRobot | null)[] = Array.from({ length: ROBOT_SLOTS }, () => null);
+  private readonly sensors: (SensorSuite | null)[] = Array.from(
+    { length: ROBOT_SLOTS },
+    () => null,
+  );
+  private readonly markings: MarkingPrimitive[];
+  private readonly sensorViews: ({ robot: SimRobot; world: SensorWorld } | null)[] = Array.from(
+    { length: ROBOT_SLOTS },
+    () => null,
+  );
   private _stepIndex = 0;
 
   static async create(config: SimConfig, robots: RobotPlacement[] = []): Promise<SimWorld> {
@@ -81,6 +96,7 @@ export class SimWorld {
     this.field = buildFieldGeometry(getFieldSpec(config.fieldEdition));
     this.ball = getBallSpec(config.ballType);
     this.robotGeometry = buildRobotGeometry(this.ball, config.ruleSet);
+    this.markings = buildMarkings(this.field.spec);
     this.dt = 1 / config.physicsHz;
 
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
@@ -133,6 +149,7 @@ export class SimWorld {
     this.applyRollingResistance();
     this.world.step(this.events);
     this._stepIndex++;
+    this.updateSensors();
 
     const ballHandle = this.ballCollider.handle;
     this.events.drainCollisionEvents((h1, h2, started) => {
@@ -196,12 +213,39 @@ export class SimWorld {
       return;
     }
     this.robots[slot] = new SimRobot(this.world, this.robotGeometry, slot, pose);
+    // Sensor noise and calibration spread are seeded per robot slot (deterministic).
+    this.sensors[slot] = new SensorSuite(deriveSeed(this.config.seed, slot));
+    this.sensors[slot]!.update(this.simTimeUs, this.sensorWorld(slot));
   }
 
   benchRobot(slot: number): void {
     checkSlot(slot);
     this.robots[slot]?.dispose(this.world);
     this.robots[slot] = null;
+    this.sensors[slot] = null;
+  }
+
+  /** Latest sensor values of a deployed robot (@rcj/protocol SensorFrame), or null. */
+  robotSensorFrame(slot: number): Float64Array | null {
+    checkSlot(slot);
+    return this.sensors[slot]?.frame ?? null;
+  }
+
+  /** Raw IR channel values (12) of a deployed robot, for debugging. */
+  robotIrChannels(slot: number): Float64Array | null {
+    checkSlot(slot);
+    return this.sensors[slot]?.irChannels ?? null;
+  }
+
+  /** MPU power-on: heading is measured relative to the robot's current orientation. */
+  resetRobotGyro(slot: number): void {
+    const robot = this.robot(slot);
+    if (robot) this.sensors[slot]?.resetGyro(robot.yaw, this.simTimeUs);
+  }
+
+  setUltrasonicEnabled(slot: number, side: number, enabled: boolean): void {
+    checkSlot(slot);
+    this.sensors[slot]?.setUltrasonicEnabled(side, enabled);
   }
 
   placeRobot(slot: number, pose: RobotPose): void {
@@ -368,6 +412,11 @@ export class SimWorld {
       out[base + RobotField.kicker] = robot.command.kicker ? 1 : 0;
       out[base + RobotField.dribbler] = clamp01(robot.command.dribbler / 255);
       out[base + RobotField.speed] = Math.hypot(rv.x, rv.z);
+      const suite = this.sensors[slot];
+      if (suite) {
+        out.set(suite.frame, sensorOffset(slot));
+        out.set(suite.irChannels, sensorOffset(slot) + SensorFrame.LENGTH);
+      }
     }
     return out;
   }
@@ -419,6 +468,72 @@ export class SimWorld {
         this.ballBody.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true);
       }
     }
+  }
+
+  private updateSensors(): void {
+    const t = this.simTimeUs;
+    for (let slot = 0; slot < ROBOT_SLOTS; slot++) {
+      const suite = this.sensors[slot];
+      if (suite) suite.update(t, this.sensorWorld(slot));
+    }
+  }
+
+  /**
+   * The world as seen by one robot's sensors (rays ignore that robot itself). One reusable object
+   * per slot, refreshed in place each step (no per-tick allocation, CLAUDE.md §4).
+   */
+  private sensorWorld(slot: number): SensorWorld {
+    const robot = this.robots[slot]!;
+    let view = this.sensorViews[slot];
+    if (!view || view.robot !== robot) {
+      const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+      const world: SensorWorld = {
+        pose: { x: 0, y: 0, z: 0, yaw: 0 },
+        ball: {
+          x: 0,
+          y: 0,
+          z: 0,
+          radius: this.ballRadius,
+          color: this.ball.type === 'golf-ir' ? 'orange' : 'grey',
+        },
+        castRay: (origin, dir, maxDistance): RayHit | null => {
+          ray.origin = origin;
+          ray.dir = dir;
+          const hit = this.world.castRayAndGetNormal(
+            ray,
+            maxDistance,
+            true,
+            RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+            undefined,
+            undefined,
+            robot.body,
+          );
+          if (!hit) return null;
+          const parent = hit.collider.parent();
+          const kind: RayHit['kind'] =
+            parent && parent.handle === this.ballBody.handle
+              ? 'ball'
+              : parent && parent.isDynamic()
+                ? 'robot'
+                : 'static';
+          return { distance: hit.timeOfImpact, normal: hit.normal, kind };
+        },
+        markingAt: (x, z) => markingAt(this.markings, x, z),
+      };
+      view = { robot, world };
+      this.sensorViews[slot] = view;
+    }
+    const p = robot.body.translation();
+    const b = this.ballBody.translation();
+    const w = view.world;
+    w.pose.x = p.x;
+    w.pose.y = p.y;
+    w.pose.z = p.z;
+    w.pose.yaw = robot.yaw;
+    w.ball.x = b.x;
+    w.ball.y = b.y;
+    w.ball.z = b.z;
+    return w;
   }
 
   private touchesCarpet(): boolean {

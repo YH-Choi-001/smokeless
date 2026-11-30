@@ -12,6 +12,7 @@
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
     "@rcj/field-specs": "workspace:*",
-    "@rcj/protocol": "workspace:*"
+    "@rcj/protocol": "workspace:*",
+    "@rcj/sensors": "workspace:*"
   }
 }

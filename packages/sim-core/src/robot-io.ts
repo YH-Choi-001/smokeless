@@ -1,27 +1,26 @@
-import {
-  ActuatorFrame,
-  SensorFrame,
-  simYawToStudentDeg,
-  type MotorSpeeds,
-  type RobotCommand,
-} from '@rcj/protocol';
+import { ActuatorFrame, SensorFrame, type MotorSpeeds, type RobotCommand } from '@rcj/protocol';
 import type { SimWorld } from './world';
 
-/**
- * Fills a robot's sensor frame (@rcj/protocol SensorFrame) from the world.
- *
- * Phase 3: the MPU-6050 heading is live. IR, ultrasonic and grayscale models arrive in phase 4;
- * until then they report the Jason "nothing detected" defaults.
- */
+/** Copies a robot's latest sensor values (@rcj/protocol SensorFrame) into `out`. */
 export function writeSensorFrame(world: SimWorld, slot: number, out: Float64Array): void {
-  const pose = world.robotPose(slot);
+  const frame = world.robotSensorFrame(slot);
+  if (frame) {
+    out.set(frame);
+    return;
+  }
+  // Benched robot: Jason's "nothing connected" defaults.
   out.fill(0);
-  out[SensorFrame.IR_MAX_VAL] = 0;
-  out[SensorFrame.IR_AVG_VAL] = 0;
   out[SensorFrame.IR_MAX_IDX] = 1;
   out[SensorFrame.IR_BALL_ANGLE] = 361;
   out.fill(888, SensorFrame.UTS, SensorFrame.UTS + 4);
-  out[SensorFrame.HEADING] = pose ? simYawToStudentDeg(pose.yaw) : 0;
+}
+
+/** Applies a robot program's actuator frame: drive command plus ultrasonic enables. */
+export function applyActuatorFrame(world: SimWorld, slot: number, frame: Float64Array): void {
+  world.setRobotCommand(slot, commandFromActuators(frame));
+  for (let side = 0; side < 4; side++) {
+    world.setUltrasonicEnabled(slot, side, (frame[ActuatorFrame.UTS_ENABLE + side] ?? 1) >= 0.5);
+  }
 }
 
 /** Converts a robot program's actuator frame into a drive command. */
