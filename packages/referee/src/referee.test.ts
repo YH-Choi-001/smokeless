@@ -1,0 +1,387 @@
+import { getFieldSpec, neutralSpots } from '@rcj/field-specs';
+import { defaultMatchConfig, type GoalColor, type MatchState, type RuleSet } from '@rcj/protocol';
+import { describe, expect, it } from 'vitest';
+import { initialMatchState, reduceMatch } from './match';
+import {
+  applyHumanCall,
+  initialRefereeState,
+  refereeOnKickoff,
+  stepReferee,
+  type RefereeRobot,
+  type RefereeState,
+  type RefereeView,
+} from './referee';
+
+const R = 0.105;
+
+/** Home (slots 0, 1) attacks yellow at +X; away (2, 3) defends +X. */
+function playing(ruleSet: RuleSet): MatchState {
+  const config = { ...defaultMatchConfig(), teams: ['home', 'home', 'away', 'away'] as const };
+  let s = initialMatchState({ ...config, teams: [...config.teams] });
+  s = reduceMatch(s, { type: 'start' }, ruleSet).state;
+  return reduceMatch(s, { type: 'whistle' }, ruleSet).state;
+}
+
+type RobotIn = Partial<RefereeRobot> & { slot: number; x: number; z: number };
+function view(
+  ruleSet: RuleSet,
+  robots: RobotIn[],
+  ball = { x: 0, z: 0 },
+  t = 10,
+  goalTouches: GoalColor[] = [],
+): RefereeView {
+  return {
+    t,
+    spec: getFieldSpec(ruleSet),
+    ruleSet,
+    penaltyDurationS: 60,
+    ball: { ...ball, radius: 0.021 },
+    robots: robots.map((r) => ({
+      team: r.slot < 2 ? 'home' : 'away',
+      onField: true,
+      yaw: 0,
+      programDead: false,
+      ...r,
+    })),
+    goalTouches,
+  };
+}
+
+/** Steps the referee from t0 to t1 (every 10 ms) with a fixed scene; returns all output. */
+function hold(
+  ruleSet: RuleSet,
+  robots: RobotIn[],
+  ball: { x: number; z: number },
+  t0: number,
+  t1: number,
+  state?: RefereeState,
+) {
+  const match = playing(ruleSet);
+  let s = state ?? initialRefereeState('auto', t0);
+  const commands = [];
+  const events = [];
+  for (let t = t0; t <= t1 + 1e-9; t += 0.01) {
+    const out = stepReferee(view(ruleSet, robots, ball, t), s, match);
+    s = out.state;
+    commands.push(...out.commands);
+    events.push(...out.matchEvents);
+  }
+  return { state: s, commands, events };
+}
+
+const both: RuleSet[] = ['2018', '2026'];
+const isNeutralSpot = (rs: RuleSet, p: { x: number; z: number }) =>
+  neutralSpots(getFieldSpec(rs)).some((s) => Math.hypot(s.x - p.x, s.z - p.z) < 1e-9);
+
+describe.each(both)('automatic referee (%s rules)', (rs) => {
+  const spec = getFieldSpec(rs);
+  const gl = spec.playLength / 2;
+  const sw = spec.playWidth / 2;
+
+  it('awards a goal to the team attacking the goal the ball touched', () => {
+    const out = stepReferee(
+      view(rs, [{ slot: 0, x: 0, z: 0.5 }], { x: 0.9, z: 0 }, 10, ['yellow']),
+      initialRefereeState('auto'),
+      playing(rs),
+    );
+    expect(out.matchEvents).toEqual([{ type: 'goal', team: 'home' }]);
+    expect(out.state.log.at(-1)?.kind).toBe('goal');
+  });
+
+  it('does nothing in human mode', () => {
+    const out = stepReferee(
+      view(rs, [{ slot: 0, x: 0, z: 0.5 }], { x: 0.9, z: 0 }, 10, ['yellow']),
+      initialRefereeState('human'),
+      playing(rs),
+    );
+    expect(out.matchEvents).toEqual([]);
+  });
+
+  it('calls out of bounds per the edition, and returns the robot after the penalty', () => {
+    // 2018: whole body beyond the white line. 2026: touching a wall.
+    const out =
+      rs === '2018'
+        ? { slot: 0, x: 0, z: sw + R + 0.01 }
+        : { slot: 0, x: 0, z: sw + spec.outerArea - R };
+    const { state, commands } = hold(
+      rs,
+      [out, { slot: 2, x: 0.5, z: -0.5 }],
+      { x: 0, z: 0 },
+      10,
+      10.02,
+    );
+    expect(commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
+    expect(state.penalties).toHaveLength(1);
+    expect(state.penalties[0]!.reason).toBe('outOfBounds');
+    // Off the field now; 60 s later it returns to a neutral spot.
+    const after = hold(
+      rs,
+      [
+        { ...out, onField: false },
+        { slot: 2, x: 0.5, z: -0.5 },
+      ],
+      { x: 0.4, z: 0.3 },
+      70.05,
+      70.06,
+      state,
+    );
+    const place = after.commands.find((c) => c.kind === 'placeRobot');
+    expect(place).toBeDefined();
+    if (place?.kind === 'placeRobot') {
+      expect(isNeutralSpot(rs, place.pose)).toBe(true);
+      if (rs === '2026') expect(Math.cos(place.pose.yaw)).toBeCloseTo(-1); // faces its own goal (−X)
+    }
+    expect(after.state.penalties).toHaveLength(0);
+  });
+
+  it('does not call out of bounds for a robot only partly over the line', () => {
+    const { commands } = hold(rs, [{ slot: 0, x: 0, z: sw }], { x: 0.3, z: 0 }, 10, 10.05);
+    if (rs === '2018') expect(commands).toEqual([]);
+  });
+
+  it('waives the penalty when an opponent pushed the robot out', () => {
+    const outPos =
+      rs === '2018' ? { x: 0, z: sw + R + 0.01 } : { x: 0, z: sw + spec.outerArea - R };
+    // At t = 10 the opponent touches it inside; at t = 10.2 it is out.
+    const s1 = hold(
+      rs,
+      [
+        { slot: 0, x: 0, z: 0.4 },
+        { slot: 2, x: 0, z: 0.4 - 2 * R },
+      ],
+      { x: -0.5, z: 0 },
+      10,
+      10,
+    );
+    const s2 = hold(
+      rs,
+      [
+        { slot: 0, ...outPos },
+        { slot: 2, x: 0, z: 0.3 },
+      ],
+      { x: -0.5, z: 0 },
+      10.2,
+      10.2,
+      s1.state,
+    );
+    expect(s2.commands.filter((c) => c.kind === 'removeRobot')).toEqual([]);
+    expect(s2.state.log.at(-1)?.kind).toBe('pushedOut');
+    const place = s2.commands.find((c) => c.kind === 'placeRobot');
+    expect(place?.kind === 'placeRobot' && Math.abs(place.pose.z) + R).toBeLessThan(sw);
+
+    // Pushed out again 2 s later: the waiver was used, so this time it is out of bounds.
+    const s3 = hold(
+      rs,
+      [
+        { slot: 0, x: 0, z: 0.4 },
+        { slot: 2, x: 0, z: 0.4 - 2 * R },
+      ],
+      { x: -0.5, z: 0 },
+      12,
+      12,
+      s2.state,
+    );
+    const s4 = hold(
+      rs,
+      [
+        { slot: 0, ...outPos },
+        { slot: 2, x: 0, z: 0.3 },
+      ],
+      { x: -0.5, z: 0 },
+      12.2,
+      12.2,
+      s3.state,
+    );
+    expect(s4.commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
+    expect(s4.state.penalties[0]!.reason).toBe('outOfBounds');
+  });
+
+  it('deems a robot whose program stopped responding damaged', () => {
+    const { state, commands } = hold(
+      rs,
+      [{ slot: 1, x: -0.3, z: 0.3, programDead: true }],
+      { x: 0, z: 0 },
+      10,
+      12.5,
+    );
+    expect(commands).toContainEqual({ kind: 'removeRobot', slot: 1 });
+    expect(state.penalties[0]!.reason).toBe('damaged');
+  });
+
+  it('calls lack of progress after the notice time plus the count, then picks a different spot', () => {
+    const count = rs === '2018' ? 5 : 3;
+    const ball = { x: 0.3, z: 0.2 };
+    const early = hold(rs, [{ slot: 0, x: -0.4, z: -0.4 }], ball, 10, 10 + 2 + count - 0.1);
+    expect(early.commands).toEqual([]);
+    const first = hold(
+      rs,
+      [{ slot: 0, x: -0.4, z: -0.4 }],
+      ball,
+      10 + 2 + count,
+      10 + 2 + count,
+      early.state,
+    );
+    const spot1 = first.commands.find((c) => c.kind === 'placeBall');
+    expect(spot1).toBeDefined();
+    // Still stuck at that spot → the next call moves it elsewhere.
+    if (spot1?.kind !== 'placeBall') return;
+    const second = hold(
+      rs,
+      [{ slot: 0, x: -0.4, z: -0.4 }],
+      spot1,
+      20,
+      20 + 2 + count + 0.02,
+      first.state,
+    );
+    const spot2 = second.commands.find((c) => c.kind === 'placeBall');
+    expect(spot2).toBeDefined();
+    expect(spot2?.kind === 'placeBall' && (spot2.x !== spot1.x || spot2.z !== spot1.z)).toBe(true);
+  });
+
+  it('moves the defender further from the ball for multiple defence, and deems it damaged on the third time', () => {
+    // Both away robots (defending +X) partly inside their own penalty area; ball nearby.
+    const front = gl - spec.penaltyArea.depth;
+    const scene = [
+      { slot: 2, x: front + 0.05, z: 0.1 },
+      { slot: 3, x: front + 0.05, z: -0.3 },
+    ];
+    const ball = { x: front - 0.15, z: 0.15 };
+    // The scene is held still (commands are not applied), so the call repeats.
+    const { commands } = hold(rs, scene, ball, 10, 15);
+    const robotCalls = commands.filter((c) => c.kind === 'placeRobot' || c.kind === 'removeRobot');
+    expect(robotCalls.map((c) => `${c.kind}:${c.slot}`)).toEqual([
+      'placeRobot:3', // slot 3 is further from the ball
+      'placeRobot:3',
+      'removeRobot:3', // third time → damaged
+    ]);
+  });
+
+  it('calls pushing at the penalty area and moves the ball (2018: only against the goalie)', () => {
+    const front = gl - spec.penaltyArea.depth;
+    // Away robot in its own area (fully inside in 2018 = goalie); home attacker touching it and the ball.
+    const defender =
+      rs === '2018'
+        ? { slot: 2, x: gl - spec.penaltyArea.depth / 2, z: 0 }
+        : { slot: 2, x: front + 0.05, z: 0 };
+    const attacker = { slot: 0, x: defender.x - 2 * R, z: 0 };
+    const ball = { x: attacker.x + 0.01, z: R + 0.02 };
+    const { commands, state } = hold(rs, [defender, attacker], ball, 10, 10.4);
+    expect(commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
+    expect(state.log.some((e) => e.kind === 'pushing')).toBe(true);
+  });
+});
+
+describe('edition-specific rules', () => {
+  it('2026: completely inside a penalty area is out of bounds; partly inside is not', () => {
+    const spec = getFieldSpec('2026');
+    const gl = spec.playLength / 2;
+    const inside = hold('2026', [{ slot: 0, x: -(gl - 0.12), z: 0 }], { x: 0.5, z: 0.5 }, 10, 10);
+    expect(inside.commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
+    const partly = hold('2026', [{ slot: 0, x: -(gl - 0.25), z: 0 }], { x: 0.5, z: 0.5 }, 10, 10);
+    expect(partly.commands).toEqual([]);
+  });
+
+  it('2018: three goal entries within 20 s → damaged', () => {
+    const gl = getFieldSpec('2018').playLength / 2;
+    let s: RefereeState | undefined;
+    let removed = false;
+    for (let i = 0; i < 3; i++) {
+      const inGoal = hold(
+        '2018',
+        [{ slot: 0, x: gl - R + 0.03, z: 0 }],
+        { x: 0, z: 0.4 },
+        10 + i * 4,
+        10 + i * 4,
+        s,
+      );
+      const outGoal = hold(
+        '2018',
+        [{ slot: 0, x: gl - 0.3, z: 0 }],
+        { x: 0, z: 0.45 },
+        11 + i * 4,
+        11 + i * 4,
+        inGoal.state,
+      );
+      s = outGoal.state;
+      removed ||= inGoal.commands.some((c) => c.kind === 'removeRobot');
+    }
+    expect(removed).toBe(true);
+  });
+
+  it('2018: all robots out of bounds → penalties dropped and a neutral kick-off', () => {
+    const sw = getFieldSpec('2018').playWidth / 2;
+    const { events } = hold(
+      '2018',
+      [{ slot: 0, x: 0, z: sw + R + 0.02 }],
+      { x: 0, z: 0 },
+      10,
+      10.02,
+    );
+    expect(events).toContainEqual({ type: 'neutralKickoff' });
+  });
+
+  it('2018 multiple defence only when the ball is near the penalty area', () => {
+    const spec = getFieldSpec('2018');
+    const front = spec.playLength / 2 - spec.penaltyArea.depth;
+    const scene = [
+      { slot: 2, x: front + 0.05, z: 0.1 },
+      { slot: 3, x: front + 0.05, z: -0.3 },
+    ];
+    const far = hold('2018', scene, { x: -0.6, z: 0.3 }, 10, 11.5);
+    expect(far.commands.filter((c) => c.kind === 'placeRobot')).toEqual([]);
+  });
+});
+
+describe('human referee', () => {
+  it('executes calls like the automatic referee, logged as human decisions', () => {
+    const match = playing('2026');
+    const v = view(
+      '2026',
+      [
+        { slot: 0, x: 0.3, z: 0.3 },
+        { slot: 2, x: -0.3, z: -0.3 },
+      ],
+      { x: 0.1, z: 0.1 },
+      10,
+    );
+    let out = applyHumanCall(v, initialRefereeState('human'), match, {
+      kind: 'outOfBounds',
+      slot: 0,
+    });
+    expect(out.commands).toEqual([{ kind: 'removeRobot', slot: 0 }]);
+    expect(out.state.log.at(-1)).toMatchObject({ kind: 'outOfBounds', auto: false, slot: 0 });
+    // Penalties do not expire by themselves in human mode; the referee returns the robot.
+    const later = stepReferee(
+      view('2026', [{ slot: 0, x: 0.3, z: 0.3, onField: false }], { x: 0.1, z: 0.1 }, 100),
+      out.state,
+      match,
+    );
+    expect(later.commands).toEqual([]);
+    out = applyHumanCall(
+      view('2026', [{ slot: 0, x: 0.3, z: 0.3, onField: false }], { x: 0.1, z: 0.1 }, 100),
+      out.state,
+      match,
+      {
+        kind: 'returnRobot',
+        slot: 0,
+      },
+    );
+    expect(out.commands[0]?.kind).toBe('placeRobot');
+    out = applyHumanCall(v, out.state, match, { kind: 'lackOfProgress' });
+    expect(out.commands[0]?.kind).toBe('placeBall');
+    out = applyHumanCall(v, out.state, match, { kind: 'neutralKickoff' });
+    expect(out.matchEvents).toEqual([{ type: 'neutralKickoff' }]);
+  });
+
+  it('kick-off clears penalties', () => {
+    const match = playing('2018');
+    const v = view('2018', [{ slot: 0, x: 0.3, z: 0.3 }], { x: 0, z: 0 }, 10);
+    const out = applyHumanCall(v, initialRefereeState('human'), match, {
+      kind: 'damaged',
+      slot: 0,
+    });
+    const s = refereeOnKickoff(out.state, 12, match, '2018');
+    expect(s.penalties).toEqual([]);
+    expect(s.log.at(-1)?.kind).toBe('penaltiesCleared');
+  });
+});

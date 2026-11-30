@@ -1,0 +1,701 @@
+import type { FieldSpec, Point2 } from '@rcj/field-specs';
+import type {
+  GoalColor,
+  HumanCall,
+  MatchEvent,
+  MatchState,
+  Penalty,
+  PenaltyReason,
+  RefereeCallKind,
+  RefereeLogEntry,
+  RefereeMode,
+  RobotPose,
+  RuleSet,
+  Team,
+} from '@rcj/protocol';
+import {
+  ROBOT_RADIUS,
+  backInside,
+  diskBeyondLine,
+  diskFullyInPenalty,
+  diskInGoalMouth,
+  diskPartlyInPenalty,
+  diskTouchesWall,
+  goalSide,
+  inPlayingField,
+  penaltyAreaSdf,
+  pickSpot,
+  type Occupant,
+} from './geometry';
+import { attackingGoal } from './match';
+import { REFEREE_PARAMS as P } from './params';
+
+/** A team robot as the referee sees it. */
+export interface RefereeRobot {
+  slot: number;
+  team: Team;
+  /** False while it is off the field (penalised). */
+  onField: boolean;
+  x: number;
+  z: number;
+  yaw: number;
+  /** Its program has ended, crashed, is unresponsive, or is missing. */
+  programDead: boolean;
+}
+
+/** What the referee observes in one simulation step. */
+export interface RefereeView {
+  /** Sim time (s). */
+  t: number;
+  spec: FieldSpec;
+  ruleSet: RuleSet;
+  penaltyDurationS: number;
+  ball: { x: number; z: number; radius: number };
+  robots: RefereeRobot[];
+  /** Goal back walls the ball touched this step. */
+  goalTouches: GoalColor[];
+}
+
+export type RefereeCommand =
+  | { kind: 'removeRobot'; slot: number }
+  | { kind: 'placeRobot'; slot: number; pose: RobotPose }
+  | { kind: 'placeBall'; x: number; z: number };
+
+export interface RefereeState {
+  mode: RefereeMode;
+  penalties: Penalty[];
+  log: RefereeLogEntry[];
+  lastOpponentContact: Record<number, number>;
+  /** Time of each robot's last pushed-out waiver. */
+  lastPushedOut: Record<number, number>;
+  /** R2018 §1.7: each team's goalie, if any. */
+  goalie: Record<Team, number | null>;
+  inGoal: Record<number, boolean>;
+  goalEntries: Record<number, number[]>;
+  multiDefenseSince: number | null;
+  multiDefenseHistory: Record<number, number[]>;
+  pushingSince: number | null;
+  ballAnchor: { x: number; z: number; t: number };
+  lastLopSpot: Point2 | null;
+  ballOutsideSince: number | null;
+  deadSince: Record<number, number>;
+}
+
+export interface RefereeOutput {
+  state: RefereeState;
+  matchEvents: MatchEvent[];
+  commands: RefereeCommand[];
+}
+
+const MAX_LOG = 200;
+
+export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
+  return {
+    mode,
+    penalties: [],
+    log: [],
+    lastOpponentContact: {},
+    lastPushedOut: {},
+    goalie: { home: null, away: null },
+    inGoal: {},
+    goalEntries: {},
+    multiDefenseSince: null,
+    multiDefenseHistory: {},
+    pushingSince: null,
+    ballAnchor: { x: 0, z: 0, t },
+    lastLopSpot: null,
+    ballOutsideSince: null,
+    deadSince: {},
+  };
+}
+
+/** Collects decisions for one step. */
+class Ctx {
+  readonly matchEvents: MatchEvent[] = [];
+  readonly commands: RefereeCommand[] = [];
+  constructor(
+    readonly state: RefereeState,
+    readonly view: RefereeView,
+    readonly match: MatchState,
+    readonly auto: boolean,
+  ) {}
+
+  log(kind: RefereeCallKind, detail: string, extra: Partial<RefereeLogEntry> = {}): void {
+    const entry: RefereeLogEntry = {
+      t: this.view.t,
+      half: this.match.half,
+      clockS: this.match.clockS,
+      kind,
+      detail,
+      auto: this.auto,
+      ...extra,
+    };
+    this.state.log = [...this.state.log, entry].slice(-MAX_LOG);
+  }
+
+  output(): RefereeOutput {
+    return { state: this.state, matchEvents: this.matchEvents, commands: this.commands };
+  }
+}
+
+const is2018 = (v: RefereeView) => v.ruleSet === '2018';
+const rule = (v: RefereeView, s2018: string, s2026: string) =>
+  is2018(v) ? `R2018 ${s2018}` : `2026 ${s2026}`;
+
+function cloneState(s: RefereeState): RefereeState {
+  return {
+    ...s,
+    penalties: [...s.penalties],
+    lastOpponentContact: { ...s.lastOpponentContact },
+    lastPushedOut: { ...s.lastPushedOut },
+    goalie: { ...s.goalie },
+    inGoal: { ...s.inGoal },
+    goalEntries: { ...s.goalEntries },
+    multiDefenseHistory: { ...s.multiDefenseHistory },
+    deadSince: { ...s.deadSince },
+  };
+}
+
+function ownGoalSide(view: RefereeView, match: MatchState, team: Team): 1 | -1 {
+  return goalSide(view.spec, attackingGoal(match, team)) === 1 ? -1 : 1;
+}
+
+function onField(view: RefereeView): RefereeRobot[] {
+  return view.robots.filter((r) => r.onField);
+}
+
+function occupants(view: RefereeView, exceptSlot?: number, includeBall = true): Occupant[] {
+  const out: Occupant[] = onField(view).filter((r) => r.slot !== exceptSlot);
+  if (includeBall) out.push(view.ball);
+  return out;
+}
+
+const touching = (a: { x: number; z: number }, b: { x: number; z: number }, reach: number) =>
+  Math.hypot(a.x - b.x, a.z - b.z) <= reach + P.contactMargin;
+const touchesBall = (r: RefereeRobot, v: RefereeView) =>
+  touching(r, v.ball, ROBOT_RADIUS + v.ball.radius);
+const robotsTouch = (a: RefereeRobot, b: RefereeRobot) => touching(a, b, 2 * ROBOT_RADIUS);
+const distToBall = (r: { x: number; z: number }, v: RefereeView) =>
+  Math.hypot(r.x - v.ball.x, r.z - v.ball.z);
+
+/** Facing vector → sim yaw (yaw 0 faces +X; facing = (cos yaw, −sin yaw)). */
+const yawFacing = (dx: number, dz: number) => Math.atan2(-dz, dx);
+
+// ---- executor (shared by the automatic and the human referee) ----------------------------
+
+function penalise(c: Ctx, robot: RefereeRobot, reason: PenaltyReason, detail: string): void {
+  const { view, state } = c;
+  state.penalties = [
+    ...state.penalties.filter((p) => p.slot !== robot.slot),
+    {
+      slot: robot.slot,
+      reason,
+      since: view.t,
+      until: view.t + view.penaltyDurationS,
+      removedAt: { x: robot.x, z: robot.z },
+    },
+  ];
+  if (state.goalie[robot.team] === robot.slot) state.goalie[robot.team] = null;
+  c.commands.push({ kind: 'removeRobot', slot: robot.slot });
+  c.log(reason === 'outOfBounds' ? 'outOfBounds' : 'damaged', detail, {
+    slot: robot.slot,
+    team: robot.team,
+  });
+}
+
+/** Return placement: 2018 nearest free spot to where it was removed, not aiming at the ball;
+ *  2026 the free spot furthest from the ball, facing its own goal. */
+function returnPose(c: Ctx, slot: number, team: Team, removedAt: Point2): RobotPose {
+  const { view } = c;
+  const occ = occupants(view, slot);
+  if (is2018(view)) {
+    const s = pickSpot(view.spec, occ, P.spotClearance, removedAt, 'nearest');
+    return { x: s.x, z: s.z, yaw: yawFacing(s.x - view.ball.x, s.z - view.ball.z) };
+  }
+  const s = pickSpot(view.spec, occ, P.spotClearance, view.ball, 'furthest');
+  return { x: s.x, z: s.z, yaw: ownGoalSide(view, c.match, team) > 0 ? 0 : Math.PI };
+}
+
+function returnRobot(c: Ctx, penalty: Penalty, why: string): void {
+  const robot = c.view.robots.find((r) => r.slot === penalty.slot);
+  if (!robot) return;
+  c.state.penalties = c.state.penalties.filter((p) => p.slot !== penalty.slot);
+  const pose = returnPose(c, robot.slot, robot.team, penalty.removedAt);
+  c.commands.push({ kind: 'placeRobot', slot: robot.slot, pose });
+  c.log('returned', `${why}; placed on a neutral spot (${rule(c.view, '§1.10', '§2.8.3')})`, {
+    slot: robot.slot,
+    team: robot.team,
+  });
+}
+
+function moveBallToSpot(
+  c: Ctx,
+  which: 'nearest' | 'furthest',
+  kind: RefereeCallKind,
+  detail: string,
+  exclude?: Point2,
+): Point2 {
+  const { view } = c;
+  const spot = pickSpot(
+    view.spec,
+    occupants(view, undefined, false),
+    P.spotClearance,
+    view.ball,
+    which,
+    exclude,
+  );
+  c.commands.push({ kind: 'placeBall', x: spot.x, z: spot.z });
+  c.state.ballAnchor = { x: spot.x, z: spot.z, t: view.t };
+  c.log(kind, detail);
+  return spot;
+}
+
+function callPushing(c: Ctx): void {
+  c.state.pushingSince = null;
+  if (is2018(c.view)) {
+    moveBallToSpot(
+      c,
+      'nearest',
+      'pushing',
+      'Pushing the goalie: ball to the nearest free neutral spot (R2018 §1.8)',
+    );
+  } else {
+    moveBallToSpot(
+      c,
+      'furthest',
+      'pushing',
+      'Pushing: ball to the furthest free neutral spot (2026 §2.6.3)',
+    );
+  }
+}
+
+function callLackOfProgress(c: Ctx): void {
+  const { state } = c;
+  const repeated = state.lastLopSpot !== null;
+  const spot = moveBallToSpot(
+    c,
+    'nearest',
+    'lackOfProgress',
+    `Lack of progress: ball to the nearest free neutral spot${repeated ? ' (a different one)' : ''} (${rule(c.view, '§1.9', '§2.7.2')})`,
+    state.lastLopSpot ?? undefined,
+  );
+  state.lastLopSpot = spot;
+}
+
+function callMultipleDefense(c: Ctx, robot: RefereeRobot): void {
+  const { view, state } = c;
+  const window = P.multipleDefense.repeatWindowS[view.ruleSet];
+  const history = (state.multiDefenseHistory[robot.slot] ?? []).filter((t) => view.t - t <= window);
+  history.push(view.t);
+  state.multiDefenseHistory[robot.slot] = history;
+  state.multiDefenseSince = null;
+  if (history.length >= P.multipleDefense.damagedAfter) {
+    state.multiDefenseHistory[robot.slot] = [];
+    penalise(
+      c,
+      robot,
+      'damaged',
+      `Multiple defence ${history.length} times: deemed damaged (${rule(view, '§1.12', '§2.6.2')})`,
+    );
+    return;
+  }
+  const occ = occupants(view, robot.slot);
+  let pose: RobotPose;
+  if (is2018(view)) {
+    if (history.length === 1) {
+      const s = pickSpot(view.spec, occ, P.spotClearance, robot, 'nearest');
+      pose = { x: s.x, z: s.z, yaw: yawFacing(s.x - view.ball.x, s.z - view.ball.z) };
+    } else {
+      // Repeated: a free spot on the other side of the field, facing the nearest wall.
+      const own = ownGoalSide(view, c.match, robot.team);
+      const far = { x: -own * view.spec.playLength, z: robot.z };
+      const s = pickSpot(view.spec, occ, P.spotClearance, far, 'nearest');
+      const hx = view.spec.playLength / 2 - Math.abs(s.x);
+      const hz = view.spec.playWidth / 2 - Math.abs(s.z);
+      pose = {
+        x: s.x,
+        z: s.z,
+        yaw: hx < hz ? yawFacing(Math.sign(s.x) || 1, 0) : yawFacing(0, Math.sign(s.z) || 1),
+      };
+    }
+  } else {
+    const s = pickSpot(view.spec, occ, P.spotClearance, view.ball, 'furthest');
+    pose = { x: s.x, z: s.z, yaw: ownGoalSide(view, c.match, robot.team) > 0 ? 0 : Math.PI };
+  }
+  c.commands.push({ kind: 'placeRobot', slot: robot.slot, pose });
+  c.log(
+    'multipleDefense',
+    `Multiple defence: robot further from the ball moved to a neutral spot (${rule(view, '§1.12', '§2.6.2')})`,
+    { slot: robot.slot, team: robot.team },
+  );
+}
+
+// ---- automatic referee ------------------------------------------------------------------
+
+/** One step of the automatic referee (call while the match is being played). */
+export function stepReferee(
+  view: RefereeView,
+  prev: RefereeState,
+  match: MatchState,
+): RefereeOutput {
+  const c = new Ctx(cloneState(prev), view, match, true);
+  const { state } = c;
+  if (match.phase !== 'playing' || state.mode !== 'auto') return c.output();
+
+  // 1. Goals end play immediately (R2018 §1.6, 2026 §2.4.1).
+  for (const goal of view.goalTouches) {
+    const team: Team = attackingGoal(match, 'home') === goal ? 'home' : 'away';
+    c.matchEvents.push({ type: 'goal', team });
+    c.log(
+      'goal',
+      `Goal: the ball touched the back wall of the ${goal} goal (${rule(view, '§1.6', '§2.4.1')})`,
+      {
+        team,
+        goal,
+      },
+    );
+    return c.output();
+  }
+
+  // 2. Penalties served: robots come back (the minute runs without time stoppage).
+  for (const p of state.penalties) {
+    if (view.t >= p.until)
+      returnRobot(c, p, `Penalty served (${Math.round(view.penaltyDurationS)} s)`);
+  }
+
+  const robots = onField(view).filter((r) => !state.penalties.some((p) => p.slot === r.slot));
+
+  // Opponent contacts (for the pushed-out waiver).
+  for (const a of robots) {
+    for (const b of robots) {
+      if (a.team !== b.team && robotsTouch(a, b)) state.lastOpponentContact[a.slot] = view.t;
+    }
+  }
+
+  for (const r of robots) {
+    // 3. Damaged: the robot no longer responds (program ended, crashed or unresponsive).
+    if (r.programDead) {
+      state.deadSince[r.slot] ??= view.t;
+      if (view.t - state.deadSince[r.slot]! >= P.programDeadGraceS) {
+        delete state.deadSince[r.slot];
+        penalise(
+          c,
+          r,
+          'damaged',
+          `Damaged: the robot does not respond (${rule(view, '§1.11', '§2.9.2')})`,
+        );
+        continue;
+      }
+    } else delete state.deadSince[r.slot];
+
+    // 4. Out of bounds.
+    const out = is2018(view)
+      ? diskBeyondLine(view.spec, r.x, r.z)
+      : diskTouchesWall(view.spec, r.x, r.z, P.contactMargin) ||
+        diskFullyInPenalty(view.spec, 1, r.x, r.z) ||
+        diskFullyInPenalty(view.spec, -1, r.x, r.z);
+    if (out) {
+      const pushed =
+        view.t - (state.lastOpponentContact[r.slot] ?? -Infinity) <= P.pushedOutWindowS;
+      const recentlyWaived =
+        view.t - (state.lastPushedOut[r.slot] ?? -Infinity) < P.pushedOutCooldownS;
+      if (pushed && !recentlyWaived) {
+        state.lastPushedOut[r.slot] = view.t;
+        c.commands.push({ kind: 'placeRobot', slot: r.slot, pose: pushedOutPose(view, r) });
+        c.log(
+          'pushedOut',
+          `Pushed out by an opponent: no penalty, put back on the field (${rule(view, '§1.10', '§2.8.4')})`,
+          {
+            slot: r.slot,
+            team: r.team,
+          },
+        );
+      } else {
+        const why = recentlyWaived
+          ? `went out again within ${P.pushedOutCooldownS} s of being put back`
+          : is2018(view)
+            ? 'whole robot beyond the white line (R2018 §1.10)'
+            : diskTouchesWall(view.spec, r.x, r.z, P.contactMargin)
+              ? 'touched a wall (2026 §2.8.1)'
+              : 'completely inside a penalty area (2026 §2.6.1)';
+        penalise(
+          c,
+          r,
+          'outOfBounds',
+          `Out of bounds: ${why}; off for ${Math.round(view.penaltyDurationS)} s`,
+        );
+      }
+      continue;
+    }
+
+    // 5. R2018 §3.5: entering the goal three times within 20 s → damaged.
+    if (is2018(view)) {
+      const inside = diskInGoalMouth(view.spec, r.x, r.z);
+      if (inside && !state.inGoal[r.slot]) {
+        const entries = [...(state.goalEntries[r.slot] ?? []), view.t].filter(
+          (t) => view.t - t <= P.goalEntry2018.windowS,
+        );
+        state.goalEntries[r.slot] = entries;
+        c.log(
+          'goalEntry',
+          `Entered the goal (${entries.length}/${P.goalEntry2018.count} in ${P.goalEntry2018.windowS} s) (R2018 §3.5)`,
+          {
+            slot: r.slot,
+            team: r.team,
+          },
+        );
+        if (entries.length >= P.goalEntry2018.count) {
+          state.goalEntries[r.slot] = [];
+          penalise(c, r, 'damaged', 'Damaged: entered the goal 3 times within 20 s (R2018 §3.5)');
+        }
+      }
+      state.inGoal[r.slot] = inside;
+    }
+  }
+
+  const playing = onField(view).filter((r) => !state.penalties.some((p) => p.slot === r.slot));
+  updateGoalies(view, match, state, playing);
+
+  // 6. R2018 §1.11: if all robots are out of bounds, penalties are dropped: neutral kick-off.
+  if (
+    is2018(view) &&
+    view.robots.length > 0 &&
+    playing.length === 0 &&
+    state.penalties.every((p) => p.reason === 'outOfBounds')
+  ) {
+    c.matchEvents.push({ type: 'neutralKickoff' });
+    c.log(
+      'neutralKickoff',
+      'All robots out of bounds: penalties discarded, neutral kick-off (R2018 §1.11)',
+    );
+    return c.output();
+  }
+
+  // 7. Pushing (resolved before multiple defence, 2026 §2.6.5).
+  if (pushingCondition(view, match, state, playing)) {
+    state.pushingSince ??= view.t;
+    if (view.t - state.pushingSince >= P.pushingDebounceS) {
+      callPushing(c);
+      return c.output();
+    }
+  } else state.pushingSince = null;
+
+  // 8. Multiple defence.
+  const offender = multipleDefenseOffender(view, match, playing);
+  if (offender) {
+    state.multiDefenseSince ??= view.t;
+    if (view.t - state.multiDefenseSince >= P.multipleDefense.debounceS[view.ruleSet]) {
+      callMultipleDefense(c, offender);
+      return c.output();
+    }
+  } else state.multiDefenseSince = null;
+
+  // 9. Lack of progress: the ball has not moved for the notice time plus the referee's count.
+  const a = state.ballAnchor;
+  if (Math.hypot(view.ball.x - a.x, view.ball.z - a.z) > P.lackOfProgress.ballMove) {
+    state.ballAnchor = { x: view.ball.x, z: view.ball.z, t: view.t };
+    state.lastLopSpot = null;
+  } else if (view.t - a.t >= P.lackOfProgress.noticeS + P.lackOfProgress.countS[view.ruleSet]) {
+    callLackOfProgress(c);
+    return c.output();
+  }
+
+  // 10. R2018 §1.10: ball outside the playing field for a count of five → "out of reach".
+  if (is2018(view)) {
+    if (!inPlayingField(view.spec, view.ball.x, view.ball.z)) {
+      state.ballOutsideSince ??= view.t;
+      if (view.t - state.ballOutsideSince >= P.outOfReachS) {
+        state.ballOutsideSince = null;
+        moveBallToSpot(
+          c,
+          'nearest',
+          'outOfReach',
+          'Ball out of reach: to the nearest free neutral spot (R2018 §1.10)',
+        );
+      }
+    } else state.ballOutsideSince = null;
+  }
+
+  return c.output();
+}
+
+function pushingCondition(
+  view: RefereeView,
+  match: MatchState,
+  state: RefereeState,
+  robots: RefereeRobot[],
+): boolean {
+  for (const a of robots) {
+    for (const d of robots) {
+      if (a.team === d.team || !robotsTouch(a, d)) continue;
+      if (!touchesBall(a, view) && !touchesBall(d, view)) continue;
+      // d defends the penalty area of its own goal; a attacks it.
+      const side = ownGoalSide(view, match, d.team);
+      if (is2018(view)) {
+        if (state.goalie[d.team] === d.slot) return true;
+      } else if (
+        diskPartlyInPenalty(view.spec, side, a.x, a.z) ||
+        diskPartlyInPenalty(view.spec, side, d.x, d.z)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Where a pushed-out robot is put back (no penalty): inside the field and, if it was pushed
+ * completely into a penalty area (2026), half out of it again.
+ */
+function pushedOutPose(view: RefereeView, r: RefereeRobot): RobotPose {
+  const back = backInside(view.spec, r.x, r.z, P.pushedOutNudge);
+  if (!is2018(view)) {
+    for (const side of [1, -1] as const) {
+      if (diskFullyInPenalty(view.spec, side, back.x, back.z)) {
+        back.x = side * (view.spec.playLength / 2 - view.spec.penaltyArea.depth);
+      }
+    }
+  }
+  return { ...back, yaw: r.yaw };
+}
+
+/** R2018 §1.7: the first robot completely inside its own penalty area is the goalie until it leaves. */
+function updateGoalies(
+  view: RefereeView,
+  match: MatchState,
+  state: RefereeState,
+  robots: RefereeRobot[],
+): void {
+  if (!is2018(view)) return;
+  for (const team of ['home', 'away'] as Team[]) {
+    const side = ownGoalSide(view, match, team);
+    const current = robots.find((r) => r.slot === state.goalie[team]);
+    if (current && diskPartlyInPenalty(view.spec, side, current.x, current.z)) continue;
+    state.goalie[team] =
+      robots.find((r) => r.team === team && diskFullyInPenalty(view.spec, side, r.x, r.z))?.slot ??
+      null;
+  }
+}
+
+function multipleDefenseOffender(
+  view: RefereeView,
+  match: MatchState,
+  robots: RefereeRobot[],
+): RefereeRobot | null {
+  for (const team of ['home', 'away'] as Team[]) {
+    const mates = robots.filter((r) => r.team === team);
+    if (mates.length < 2) continue;
+    const sides: (1 | -1)[] = is2018(view) ? [ownGoalSide(view, match, team)] : [1, -1];
+    for (const side of sides) {
+      const inArea = mates.filter((r) => diskPartlyInPenalty(view.spec, side, r.x, r.z));
+      if (inArea.length < 2) continue;
+      // 2018: only when it "substantially affects the game": the ball is near the area.
+      if (
+        is2018(view) &&
+        penaltyAreaSdf(view.spec, side, view.ball.x, view.ball.z) > P.multipleDefense.ballNear2018
+      )
+        continue;
+      return inArea.reduce((far, r) => (distToBall(r, view) > distToBall(far, view) ? r : far));
+    }
+  }
+  return null;
+}
+
+// ---- human referee ------------------------------------------------------------------------
+
+/** A call by the human referee (human mode). Executed exactly like the automatic referee's. */
+export function applyHumanCall(
+  view: RefereeView,
+  prev: RefereeState,
+  match: MatchState,
+  call: HumanCall,
+): RefereeOutput {
+  const c = new Ctx(cloneState(prev), view, match, false);
+  const { state } = c;
+  const robot = 'slot' in call ? view.robots.find((r) => r.slot === call.slot) : undefined;
+  switch (call.kind) {
+    case 'outOfBounds':
+      if (robot?.onField)
+        penalise(
+          c,
+          robot,
+          'outOfBounds',
+          `Out of bounds (referee); off for ${Math.round(view.penaltyDurationS)} s`,
+        );
+      break;
+    case 'damaged':
+      if (robot?.onField) penalise(c, robot, 'damaged', 'Damaged (referee)');
+      break;
+    case 'pushedOut':
+      if (robot?.onField) {
+        c.commands.push({ kind: 'placeRobot', slot: robot.slot, pose: pushedOutPose(view, robot) });
+        c.log('pushedOut', `Pushed out (referee): no penalty (${rule(view, '§1.10', '§2.8.4')})`, {
+          slot: robot.slot,
+          team: robot.team,
+        });
+      }
+      break;
+    case 'returnRobot': {
+      const p = state.penalties.find((x) => x.slot === call.slot);
+      if (p) returnRobot(c, p, 'Returned by the referee');
+      break;
+    }
+    case 'multipleDefense':
+      if (robot?.onField) callMultipleDefense(c, robot);
+      break;
+    case 'pushing':
+      callPushing(c);
+      break;
+    case 'lackOfProgress':
+      callLackOfProgress(c);
+      break;
+    case 'neutralKickoff':
+      c.matchEvents.push({ type: 'neutralKickoff' });
+      c.log('neutralKickoff', 'Neutral kick-off (referee)');
+      break;
+    case 'placeBall':
+      c.commands.push({ kind: 'placeBall', x: call.x, z: call.z });
+      c.log('ballPlaced', 'Ball placed by the referee');
+      break;
+    case 'placeRobot':
+      if (robot?.onField) {
+        c.commands.push({ kind: 'placeRobot', slot: call.slot, pose: call.pose });
+        c.log('robotPlaced', 'Robot placed by the referee', { slot: call.slot, team: robot.team });
+      }
+      break;
+  }
+  return c.output();
+}
+
+/**
+ * At every kick-off all penalised robots may return (R2018 §1.3, 2026 §2.3.6); the kick-off
+ * placement puts them back on the field.
+ */
+export function refereeOnKickoff(
+  prev: RefereeState,
+  t: number,
+  match: MatchState,
+  ruleSet: RuleSet,
+): RefereeState {
+  const state = cloneState(prev);
+  if (state.penalties.length > 0) {
+    state.log = [
+      ...state.log,
+      {
+        t,
+        half: match.half,
+        clockS: match.clockS,
+        kind: 'penaltiesCleared' as const,
+        detail: `Kick-off: penalised robots return (${ruleSet === '2018' ? 'R2018 §1.3' : '2026 §2.3.6'})`,
+        auto: true,
+      },
+    ].slice(-MAX_LOG);
+  }
+  return {
+    ...initialRefereeState(state.mode, t),
+    log: state.log,
+    multiDefenseHistory: state.multiDefenseHistory,
+    goalEntries: state.goalEntries,
+  };
+}

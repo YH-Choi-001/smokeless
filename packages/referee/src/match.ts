@@ -70,6 +70,10 @@ export function reduceMatch(state: MatchState, event: MatchEvent, ruleSet: RuleS
       return { state, commands: none };
     }
 
+    case 'neutralKickoff':
+      if (state.phase !== 'playing' && state.phase !== 'kickoff') return { state, commands: none };
+      return toKickoff(state, null);
+
     case 'goal': {
       if (state.phase !== 'playing') return { state, commands: none };
       const score = { ...state.score, [event.team]: state.score[event.team] + 1 };
@@ -100,7 +104,7 @@ export function reduceMatch(state: MatchState, event: MatchEvent, ruleSet: RuleS
   }
 }
 
-function toKickoff(state: MatchState, kickoffTeam: Team): MatchStep {
+function toKickoff(state: MatchState, kickoffTeam: Team | null): MatchStep {
   return {
     state: { ...state, phase: 'kickoff', kickoffTeam },
     commands: [{ kind: 'haltRobots' }, { kind: 'placeForKickoff' }],

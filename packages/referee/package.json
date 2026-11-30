@@ -12,5 +12,8 @@
   "dependencies": {
     "@rcj/field-specs": "workspace:*",
     "@rcj/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@rcj/sim-core": "workspace:*"
   }
 }

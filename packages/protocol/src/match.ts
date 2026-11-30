@@ -69,8 +69,8 @@ export interface MatchState {
   /** Time elapsed in the half-time break (s). */
   breakS: number;
   score: Record<Team, number>;
-  /** Team taking the next (or current) kick-off. */
-  kickoffTeam: Team;
+  /** Team taking the next (or current) kick-off; null = neutral kick-off (nobody kicks off). */
+  kickoffTeam: Team | null;
   /** Goal the home team attacks in the current half. */
   homeAttacks: GoalColor;
   /** Why the match finished early, if it did. */
@@ -84,6 +84,8 @@ export type MatchEvent =
   | { type: 'whistle' }
   | { type: 'tick'; dtS: number }
   | { type: 'goal'; team: Team }
+  /** Neutral kick-off: all robots ≥ 30 cm from the ball (R2018 §1.11, 2026 §2.3.A). */
+  | { type: 'neutralKickoff' }
   | { type: 'endHalf' }
   | { type: 'startSecondHalf' }
   | { type: 'reset' };

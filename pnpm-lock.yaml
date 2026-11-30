@@ -146,6 +146,10 @@ importers:
       '@rcj/protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@rcj/sim-core':
+        specifier: workspace:*
+        version: link:../sim-core
 
   packages/robot-runtime:
     dependencies:
