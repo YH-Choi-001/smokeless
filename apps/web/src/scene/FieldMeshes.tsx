@@ -51,6 +51,8 @@ function Carpet({ field }: { field: FieldGeometry }) {
   // Shift + double-click moves the selected robot there, keeping its heading.
   const onDoubleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // In a match, only the referee moves things (phase 6 adds the human-referee tools).
+    if (useAppStore.getState().mode === 'competition') return;
     if (e.nativeEvent.shiftKey) {
       const slot = useAppStore.getState().selectedSlot;
       const snap = simClient.latest;

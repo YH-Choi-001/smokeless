@@ -1,7 +1,8 @@
-import type { FromSimMessage, SimEvent, ToSimMessage } from '@rcj/protocol';
+import type { FromSimMessage, MatchState, SimEvent, ToSimMessage } from '@rcj/protocol';
 
 type EventsListener = (events: SimEvent[]) => void;
 type ResponsivenessListener = (slot: number, unresponsive: boolean) => void;
+type MatchListener = (state: MatchState | null) => void;
 
 /**
  * Main-thread handle to the sim worker. Snapshots are kept in plain fields (not React state)
@@ -18,6 +19,7 @@ class SimClient {
   private readonly worker: Worker;
   private readonly listeners = new Set<EventsListener>();
   private readonly responsivenessListeners = new Set<ResponsivenessListener>();
+  private readonly matchListeners = new Set<MatchListener>();
 
   constructor() {
     this.worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
@@ -31,6 +33,11 @@ class SimClient {
   onEvents(listener: EventsListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  onMatch(listener: MatchListener): () => void {
+    this.matchListeners.add(listener);
+    return () => this.matchListeners.delete(listener);
   }
 
   onProgramResponsiveness(listener: ResponsivenessListener): () => void {
@@ -54,6 +61,9 @@ class SimClient {
       case 'ready':
         this.previous = null;
         this.latest = null;
+        break;
+      case 'match':
+        for (const l of this.matchListeners) l(msg.state);
         break;
       case 'programResponsiveness':
         for (const l of this.responsivenessListeners) l(msg.slot, msg.unresponsive);

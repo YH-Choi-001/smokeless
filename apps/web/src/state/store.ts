@@ -1,19 +1,28 @@
 import {
   IDLE_COMMAND,
   ROBOT_SLOTS,
+  defaultMatchConfig,
   defaultSimConfig,
   type BallType,
   type FieldEdition,
+  type MatchConfig,
+  type MatchEvent,
+  type MatchState,
   type RobotPlacement,
   type RobotPose,
+  type RuleSet,
   type SimConfig,
   type SimEvent,
+  type Team,
 } from '@rcj/protocol';
 import { create } from 'zustand';
 import { programRuntime } from '../programs/programRuntime';
 import { simClient } from '../sim/simClient';
 
 export type ViewMode = '2d' | '3d';
+
+/** CLAUDE.md R5: one field, development or competition mode. */
+export type AppMode = 'development' | 'competition';
 
 export interface LoggedEvent {
   id: number;
@@ -43,7 +52,18 @@ interface AppState {
   driveSpeed: number;
   /** Draw the selected robot's sensor overlay. */
   showSensors: boolean;
+  mode: AppMode;
+  matchConfig: MatchConfig;
+  /** Latest match state from the sim worker (null in development mode). */
+  match: MatchState | null;
+  /** Message about the last whistle (e.g. robots without a compiled program). */
+  matchNotice: string;
   setShowSensors(show: boolean): void;
+  setMode(mode: AppMode): void;
+  setTeam(slot: number, team: Team | null): void;
+  updateMatchConfig(patch: Partial<MatchConfig>): void;
+  matchEvent(event: MatchEvent): void;
+  setRuleSet(ruleSet: RuleSet): void;
   setFieldEdition(edition: FieldEdition): void;
   setBallType(ball: BallType): void;
   setView(view: ViewMode): void;
@@ -83,8 +103,63 @@ export const useAppStore = create<AppState>()((set, get) => {
     selectedSlot: 0,
     driveSpeed: 150,
     showSensors: true,
+    mode: 'development',
+    matchConfig: defaultMatchConfig(),
+    match: null,
+    matchNotice: '',
     setShowSensors: (showSensors) => set({ showSensors }),
-    // No referee yet; the rule set follows the field edition (CLAUDE.md R9).
+
+    setMode: (mode) => {
+      if (mode === get().mode) return;
+      programRuntime.stopAll();
+      if (mode === 'competition') {
+        // Start from the robots already on the field: R1–R2 home, R3–R4 away.
+        const teams = get().deployed.map((d, slot): Team | null =>
+          d ? (slot < 2 ? 'home' : 'away') : null,
+        );
+        const matchConfig = { ...get().matchConfig, teams };
+        set({ mode, matchConfig, matchNotice: '' });
+        simClient.send({ type: 'setMatch', config: matchConfig });
+      } else {
+        set({ mode, match: null, matchNotice: '' });
+        simClient.send({ type: 'setMatch', config: null });
+      }
+    },
+
+    setTeam: (slot, team) => {
+      const teams = get().matchConfig.teams.map((t, i) => (i === slot ? team : t));
+      if (get().deployed[slot] !== (team !== null)) get().setDeployed(slot, team !== null);
+      get().updateMatchConfig({ teams });
+    },
+
+    updateMatchConfig: (patch) => {
+      const phase = get().match?.phase;
+      if (phase && phase !== 'setup') return; // setup is fixed once the match has started
+      const matchConfig = { ...get().matchConfig, ...patch };
+      set({ matchConfig });
+      if (get().mode === 'competition') simClient.send({ type: 'setMatch', config: matchConfig });
+    },
+
+    matchEvent: (event) => {
+      simClient.send({ type: 'matchEvent', event });
+      if (event.type !== 'whistle' || get().match?.phase !== 'kickoff') return;
+      // On the whistle every team robot is started (R2018 §1.3, 2026 §2.3.5): its program
+      // restarts from setup().
+      const missing: string[] = [];
+      get().matchConfig.teams.forEach((team, slot) => {
+        if (!team) return;
+        if (programRuntime.hasProgram(slot)) programRuntime.runLast(slot);
+        else missing.push(`R${slot + 1}`);
+      });
+      set({
+        matchNotice: missing.length
+          ? `${missing.join(', ')} ha${missing.length === 1 ? 's' : 've'} no compiled program and will stand still`
+          : '',
+      });
+    },
+
+    setRuleSet: (ruleSet) => reinit({ ...get().config, ruleSet }),
+    // The rule set follows the field edition by default (CLAUDE.md R9); it can be changed after.
     setFieldEdition: (edition) =>
       reinit({ ...get().config, fieldEdition: edition, ruleSet: edition }),
     setBallType: (ballType) => reinit({ ...get().config, ballType }),
@@ -139,3 +214,14 @@ export const useAppStore = create<AppState>()((set, get) => {
   simClient.send({ type: 'init', config, robots: placements(deployed) });
 }
 simClient.onEvents((events) => useAppStore.getState().logEvents(events));
+
+// Mirror the match and stop team programs whenever play stops (goal, half-time, full time).
+simClient.onMatch((match) => {
+  const { match: prev, matchConfig } = useAppStore.getState();
+  useAppStore.setState({ match });
+  if (prev?.phase === 'playing' && match?.phase !== 'playing') {
+    matchConfig.teams.forEach((team, slot) => {
+      if (team) programRuntime.stop(slot);
+    });
+  }
+});

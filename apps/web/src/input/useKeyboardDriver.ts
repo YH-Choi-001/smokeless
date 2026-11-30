@@ -36,7 +36,9 @@ export function useKeyboardDriver(): void {
     const onBlur = () => held.clear();
 
     const timer = setInterval(() => {
-      const { selectedSlot, deployed, driveSpeed } = useAppStore.getState();
+      const { selectedSlot, deployed, driveSpeed, mode } = useAppStore.getState();
+      // Competition robots are autonomous (R2018 §3.3, 2026 §3.2.1: no remote control).
+      if (mode === 'competition') return;
       // A running sketch owns its robot; the keyboard only drives robots without one.
       if (!deployed[selectedSlot] || programRuntime.isRunning(selectedSlot)) return;
       const axis = (pos: string, neg: string) => (held.has(pos) ? 1 : 0) - (held.has(neg) ? 1 : 0);

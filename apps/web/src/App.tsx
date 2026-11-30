@@ -1,6 +1,7 @@
 import { useKeyboardDriver } from './input/useKeyboardDriver';
 import { FieldScene } from './scene/FieldScene';
 import { ControlPanel } from './ui/ControlPanel';
+import { Scoreboard } from './ui/Scoreboard';
 import { CodePanel } from './ui/code/CodePanel';
 
 export function App() {
@@ -9,6 +10,7 @@ export function App() {
     <div className="relative h-full w-full bg-neutral-900 text-neutral-100">
       <FieldScene />
       <ControlPanel />
+      <Scoreboard />
       <CodePanel />
     </div>
   );

@@ -30,7 +30,10 @@ test('loads cross-origin isolated, runs the sim, and switches field and view', a
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/2026-2d.png` });
 
-  await page.getByRole('button', { name: '2018' }).click();
+  await page
+    .getByRole('group', { name: 'Field edition' })
+    .getByRole('button', { name: '2018' })
+    .click();
   await expect.poll(() => simTime(page), { timeout: 10_000 }).toBeGreaterThan(0.3);
   await page.screenshot({ path: `${SHOTS}/2018-2d.png` });
 

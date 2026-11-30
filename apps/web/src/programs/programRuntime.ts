@@ -19,6 +19,8 @@ interface Running {
  */
 class ProgramRuntime {
   private readonly running = new Map<number, Running>();
+  /** Last successfully compiled program per slot (kept after it stops). */
+  private readonly modules = new Map<number, WebAssembly.Module>();
   private listener: RuntimeListener | null = null;
 
   setListener(listener: RuntimeListener): void {
@@ -31,7 +33,18 @@ class ProgramRuntime {
 
   async start(slot: number, wasm: Uint8Array): Promise<void> {
     const module = await WebAssembly.compile(wasm as BufferSource);
+    this.modules.set(slot, module);
     this.launch(slot, module);
+  }
+
+  hasProgram(slot: number): boolean {
+    return this.modules.has(slot);
+  }
+
+  /** (Re)starts the slot's last compiled program from setup(), e.g. on the referee's whistle. */
+  runLast(slot: number): void {
+    const module = this.modules.get(slot);
+    if (module) this.launch(slot, module);
   }
 
   stop(slot: number): void {

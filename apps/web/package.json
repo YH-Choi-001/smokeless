@@ -15,6 +15,7 @@
     "@rcj/field-specs": "workspace:*",
     "@rcj/firmware": "workspace:*",
     "@rcj/protocol": "workspace:*",
+    "@rcj/referee": "workspace:*",
     "@rcj/robot-runtime": "workspace:*",
     "@rcj/sensors": "workspace:*",
     "@rcj/sim-core": "workspace:*",

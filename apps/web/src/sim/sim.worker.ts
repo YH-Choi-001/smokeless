@@ -1,5 +1,13 @@
-import type { FromSimMessage, SimEvent, ToSimMessage } from '@rcj/protocol';
+import type {
+  FromSimMessage,
+  MatchCommand,
+  MatchEvent,
+  MatchState,
+  SimEvent,
+  ToSimMessage,
+} from '@rcj/protocol';
 import { IDLE_COMMAND } from '@rcj/protocol';
+import { initialMatchState, kickoffPlacements, reduceMatch } from '@rcj/referee';
 import { RobotState, SabSimEndpoint } from '@rcj/robot-runtime';
 import { SimWorld, applyActuatorFrame, writeSensorFrame } from '@rcj/sim-core';
 
@@ -37,6 +45,11 @@ let lastTick = performance.now();
 let lastPost = 0;
 let pendingEvents: SimEvent[] = [];
 const programs = new Map<number, AttachedProgram>();
+
+/** Competition mode: the match (null in development mode) and whether team robots are halted. */
+let match: MatchState | null = null;
+let robotsHalted = false;
+let matchPosts = 0;
 
 function post(msg: FromSimMessage, transfer: Transferable[] = []): void {
   scope.postMessage(msg, transfer);
@@ -85,10 +98,53 @@ function stepWorld(n: number): void {
   if (!world) return;
   for (let i = 0; i < n; i++) {
     syncProgramsBeforeStep(world);
+    haltTeamRobots(world);
     const events = world.step();
     if (events.length > 0) pendingEvents.push(...events);
     publishToPrograms(world);
+    if (match) dispatchMatch({ type: 'tick', dtS: world.dt });
   }
+}
+
+// ---- Match (competition mode) ------------------------------------------------------------
+
+/** Outside play, robots are stopped (R2018 §1.3 / 2026 §2.3: halted until the whistle). */
+function haltTeamRobots(w: SimWorld): void {
+  if (!match || !robotsHalted) return;
+  match.config.teams.forEach((team, slot) => {
+    if (team) w.setRobotCommand(slot, IDLE_COMMAND);
+  });
+}
+
+function dispatchMatch(event: MatchEvent): void {
+  if (!match || !world) return;
+  const before = match.phase;
+  const step = reduceMatch(match, event, world.config.ruleSet);
+  match = step.state;
+  for (const c of step.commands) applyMatchCommand(c);
+  if (match.phase !== before || event.type !== 'tick') postMatch();
+}
+
+function applyMatchCommand(c: MatchCommand): void {
+  if (!world || !match) return;
+  switch (c.kind) {
+    case 'haltRobots':
+      robotsHalted = true;
+      return;
+    case 'releaseRobots':
+      robotsHalted = false;
+      return;
+    case 'placeForKickoff':
+      // Ball on the centre spot; robots on their own half (R2018 §1.3, 2026 §2.3).
+      world.resetBall();
+      for (const { slot, pose } of kickoffPlacements(world.field.spec, match))
+        world.deployRobot(slot, pose);
+      return;
+  }
+}
+
+function postMatch(): void {
+  post({ type: 'match', state: match });
 }
 
 function tick(): void {
@@ -104,6 +160,7 @@ function tick(): void {
   if (now - lastPost >= SNAPSHOT_INTERVAL_MS) {
     lastPost = now;
     postSnapshot();
+    if (match && ++matchPosts % 6 === 0) postMatch(); // ~10 Hz clock updates
   }
 }
 
@@ -122,7 +179,13 @@ async function handle(msg: ToSimMessage): Promise<void> {
       world = next;
       accumulator = 0;
       pendingEvents = [];
+      if (match) {
+        // A new world (field, ball or rule set changed) starts a new match.
+        match = initialMatchState(match.config);
+        robotsHalted = true;
+      }
       post({ type: 'ready', config: msg.config });
+      postMatch();
       postSnapshot();
       return;
     }
@@ -170,6 +233,14 @@ async function handle(msg: ToSimMessage): Promise<void> {
       }
       return;
     }
+    case 'setMatch':
+      match = msg.config ? initialMatchState(msg.config) : null;
+      robotsHalted = !!match;
+      postMatch();
+      return;
+    case 'matchEvent':
+      dispatchMatch(msg.event);
+      return;
     case 'detachProgram': {
       programs.get(msg.slot)?.endpoint.requestStop();
       programs.delete(msg.slot);

@@ -10,12 +10,15 @@ import {
   type BallType,
   type FieldEdition,
   type GoalColor,
+  type RuleSet,
   type SimEvent,
+  type Team,
 } from '@rcj/protocol';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useProgramStore } from '../programs/programStore';
 import { simClient } from '../sim/simClient';
-import { useAppStore, type ViewMode } from '../state/store';
+import { useAppStore, type AppMode, type ViewMode } from '../state/store';
+import { MatchPanel } from './MatchPanel';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
 
@@ -48,25 +51,48 @@ export function ControlPanel() {
   };
 
   return (
-    <aside className="absolute left-3 top-3 w-72 space-y-3 rounded-lg bg-neutral-950/85 p-4 text-sm shadow-xl backdrop-blur">
+    <aside className="absolute left-3 top-3 max-h-[calc(100%-1.5rem)] w-72 space-y-3 overflow-y-auto rounded-lg bg-neutral-950/85 p-4 text-sm shadow-xl backdrop-blur">
       <header>
         <div className="flex items-center justify-between">
           <h1 className="text-base font-semibold">RCJ Soccer Simulator</h1>
           <CodeToggle />
         </div>
         <p className="text-xs text-neutral-400">
-          Phase 4 · development mode · <SimClock />
+          Phase 5 · {s.mode} mode · <SimClock />
         </p>
       </header>
 
       <Row label="Field">
         <Segmented<FieldEdition>
+          label="Field edition"
           value={s.config.fieldEdition}
           options={[
             ['2018', '2018'],
             ['2026', '2026'],
           ]}
           onChange={s.setFieldEdition}
+        />
+      </Row>
+      <Row label="Rules">
+        <Segmented<RuleSet>
+          label="Rule set"
+          value={s.config.ruleSet}
+          options={[
+            ['2018', '2018'],
+            ['2026', '2026'],
+          ]}
+          onChange={s.setRuleSet}
+        />
+      </Row>
+      <Row label="Mode">
+        <Segmented<AppMode>
+          label="Mode"
+          value={s.mode}
+          options={[
+            ['development', 'Dev'],
+            ['competition', 'Match'],
+          ]}
+          onChange={s.setMode}
         />
       </Row>
       <Row label="Ball">
@@ -84,6 +110,7 @@ export function ControlPanel() {
       </Row>
       <Row label="View">
         <Segmented<ViewMode>
+          label="View"
           value={s.view}
           options={[
             ['2d', '2D'],
@@ -115,7 +142,9 @@ export function ControlPanel() {
 
       <RobotsSection />
 
-      <Row label="Ball">
+      {s.mode === 'competition' ? <MatchPanel /> : null}
+
+      <Row label="Ball" hidden={s.mode === 'competition'}>
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <input
@@ -188,7 +217,11 @@ function RobotsSection() {
   const selected = useAppStore((s) => s.selectedSlot);
   const driveSpeed = useAppStore((s) => s.driveSpeed);
   const showSensors = useAppStore((s) => s.showSensors);
-  const { setDeployed, selectSlot, setDriveSpeed, setShowSensors } = useAppStore.getState();
+  const mode = useAppStore((s) => s.mode);
+  const teams = useAppStore((s) => s.matchConfig.teams);
+  const setupLocked = useAppStore((s) => !!s.match && s.match.phase !== 'setup');
+  const { setDeployed, selectSlot, setDriveSpeed, setShowSensors, setTeam } =
+    useAppStore.getState();
   return (
     <div className="space-y-2">
       <span className="text-xs uppercase tracking-wide text-neutral-400">Robots</span>
@@ -205,19 +238,33 @@ function RobotsSection() {
             >
               R{slot + 1}
             </button>
-            <label className="mt-1 flex items-center justify-center gap-1 text-[10px] text-neutral-400">
-              <input
-                type="checkbox"
-                checked={deployed[slot]}
-                onChange={(e) => setDeployed(slot, e.target.checked)}
-                aria-label={`Deploy robot ${slot + 1}`}
-              />
-              field
-            </label>
+            {mode === 'competition' ? (
+              <select
+                className="mt-1 w-full rounded bg-neutral-800 text-[10px]"
+                value={teams[slot] ?? ''}
+                disabled={setupLocked}
+                onChange={(e) => setTeam(slot, (e.target.value || null) as Team | null)}
+                aria-label={`Team of robot ${slot + 1}`}
+              >
+                <option value="">bench</option>
+                <option value="home">home</option>
+                <option value="away">away</option>
+              </select>
+            ) : (
+              <label className="mt-1 flex items-center justify-center gap-1 text-[10px] text-neutral-400">
+                <input
+                  type="checkbox"
+                  checked={deployed[slot]}
+                  onChange={(e) => setDeployed(slot, e.target.checked)}
+                  aria-label={`Deploy robot ${slot + 1}`}
+                />
+                field
+              </label>
+            )}
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      <div className={`flex items-center gap-2 ${mode === 'competition' ? 'hidden' : ''}`}>
         <span className="text-xs text-neutral-400">Drive</span>
         <input
           type="range"
@@ -240,10 +287,12 @@ function RobotsSection() {
         />
         Sensor overlay (IR red, bearing yellow, ultrasonic blue, grayscale dots)
       </label>
-      <p className="text-xs text-neutral-400">
-        W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click floor moves R
-        {selected + 1}
-      </p>
+      {mode === 'development' ? (
+        <p className="text-xs text-neutral-400">
+          W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click floor moves R
+          {selected + 1}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -304,7 +353,16 @@ function GoalName({ goal }: { goal: GoalColor }) {
   return <span className={goal === 'yellow' ? 'text-yellow-400' : 'text-blue-400'}>{goal}</span>;
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({
+  label,
+  children,
+  hidden,
+}: {
+  label: string;
+  children: ReactNode;
+  hidden?: boolean;
+}) {
+  if (hidden) return null;
   return (
     <div className="grid grid-cols-[3.5rem_1fr] items-center gap-2">
       <span className="text-xs uppercase tracking-wide text-neutral-400">{label}</span>
@@ -313,7 +371,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Button(props: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
+export function Button(props: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <button
       className="rounded bg-neutral-700 px-2 py-1 hover:bg-neutral-600 disabled:opacity-40"
@@ -325,18 +383,25 @@ function Button(props: { onClick: () => void; disabled?: boolean; children: Reac
   );
 }
 
-function Segmented<T extends string>(props: {
+export function Segmented<T extends string>(props: {
+  /** Accessible group name (also used by tests). */
+  label: string;
   value: T;
   options: [T, string][];
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex overflow-hidden rounded bg-neutral-800">
+    <div
+      role="group"
+      aria-label={props.label}
+      className="flex overflow-hidden rounded bg-neutral-800"
+    >
       {props.options.map(([v, label]) => (
         <button
           key={v}
           className={`flex-1 px-2 py-1 ${props.value === v ? 'bg-emerald-600 text-white' : 'hover:bg-neutral-700'}`}
           onClick={() => props.onChange(v)}
+          aria-pressed={props.value === v}
         >
           {label}
         </button>

@@ -17,6 +17,7 @@ import {
 } from 'three';
 import { simClient } from '../sim/simClient';
 import { useAppStore } from '../state/store';
+import { TEAM_COLORS } from '../ui/matchFormat';
 import { SensorOverlay } from './SensorOverlay';
 
 // Rules forbid orange/yellow/blue robots (2026 rules §3.1.1); neutral greys only.
@@ -38,6 +39,7 @@ export function Robots({ ball, ruleSet }: { ball: BallType; ruleSet: RuleSet }) 
 
 function RobotMesh({ slot, geometry }: { slot: number; geometry: RobotGeometry }) {
   const showSensors = useAppStore((s) => s.showSensors && s.selectedSlot === slot);
+  const team = useAppStore((s) => (s.mode === 'competition' ? s.matchConfig.teams[slot] : null));
   const group = useRef<Group>(null);
   const plunger = useRef<Mesh>(null);
   const drum = useRef<Mesh>(null);
@@ -101,6 +103,13 @@ function RobotMesh({ slot, geometry }: { slot: number; geometry: RobotGeometry }
       {/* Heading arrow on the top plate, pointing to the robot's front (kicker side). */}
       <HeadingArrow radius={geometry.radius} height={geometry.height} />
       {showSensors ? <SensorOverlay slot={slot} /> : null}
+      {/* Team ring (competition mode), on top so it shows in 2D. */}
+      {team ? (
+        <mesh position={[0, geometry.height + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[geometry.radius - 0.018, geometry.radius - 0.004, 48]} />
+          <meshBasicMaterial color={TEAM_COLORS[team]} />
+        </mesh>
+      ) : null}
       {/* Selection ring for the keyboard-driven robot. */}
       <mesh ref={ring} position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[geometry.radius + 0.008, geometry.radius + 0.018, 48]} />
