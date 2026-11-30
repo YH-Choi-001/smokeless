@@ -1,0 +1,6 @@
+# Static-host headers (Cloudflare Workers/Pages). SharedArrayBuffer needs cross-origin isolation
+# (CLAUDE.md §5); every asset is self-hosted, so require-corp blocks nothing we load.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin

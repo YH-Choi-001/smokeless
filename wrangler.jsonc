@@ -1,0 +1,12 @@
+// Cloudflare deployment: the static site (apps/web/dist) as Workers static assets, no server
+// code (CLAUDE.md R10). `pnpm deploy:cf` builds and uploads. Headers: apps/web/public/_headers.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "smokeless",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./apps/web/dist",
+    "not_found_handling": "single-page-application",
+  },
+  "routes": [{ "pattern": "smokeless.yhchoi.top", "custom_domain": true }],
+}

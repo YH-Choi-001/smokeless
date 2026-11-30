@@ -1,3 +1,5 @@
+// First: lets the compiler fetch assets the build split into parts (static-host size limits).
+import './splitFetch';
 import { SketchCompiler, type CompileResult } from '@rcj/compiler';
 
 /** Compiles sketches off the main thread with Clang/LLD running as WebAssembly. */
