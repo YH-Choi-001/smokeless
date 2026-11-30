@@ -52,6 +52,16 @@ export class SensorSuite {
     this.gyroReady = true;
   }
 
+  /**
+   * Re-sample every sensor at the next update, e.g. after the robot was placed. (Rapier only
+   * refreshes its ray-cast structures during a step, so samples taken outside one are stale.)
+   */
+  invalidate(): void {
+    this.nextIrUs = 0;
+    this.nextUtsUs = 0;
+    this.nextMpuUs = 0;
+  }
+
   setUltrasonicEnabled(side: number, enabled: boolean): void {
     if (side < 0 || side > 3 || this.utsEnabled[side] === enabled) return;
     this.utsEnabled[side] = enabled;

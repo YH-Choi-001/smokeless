@@ -216,6 +216,8 @@ export class SimWorld {
     // Sensor noise and calibration spread are seeded per robot slot (deterministic).
     this.sensors[slot] = new SensorSuite(deriveSeed(this.config.seed, slot));
     this.sensors[slot]!.update(this.simTimeUs, this.sensorWorld(slot));
+    // Ray casts only see the new robot after a physics step: re-sample on the next one.
+    this.sensors[slot]!.invalidate();
   }
 
   benchRobot(slot: number): void {
@@ -250,6 +252,7 @@ export class SimWorld {
 
   placeRobot(slot: number, pose: RobotPose): void {
     this.robot(slot)?.setPose(pose);
+    this.sensors[slot]?.invalidate();
   }
 
   setRobotCommand(slot: number, command: RobotCommand): void {

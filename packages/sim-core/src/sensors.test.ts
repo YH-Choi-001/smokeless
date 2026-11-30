@@ -48,6 +48,18 @@ describe('ultrasonic', () => {
     w.dispose();
   });
 
+  it('has real readings after the first step following deployment or placement', async () => {
+    const w = await make();
+    w.placeBall(0.9, 0.7);
+    w.deployRobot(0, { x: 0, z: 0.6, yaw: 0 });
+    w.step();
+    expect(uts(w, 0, 0)).toBeLessThan(888);
+    w.placeRobot(0, { x: 0.5, z: 0.6, yaw: 0 }); // 50 cm closer to the front wall
+    w.step();
+    expect(uts(w, 0, 0)).toBeCloseTo((w.field.innerLength / 2 - 0.5 - 0.07) * 100, -0.5);
+    w.dispose();
+  });
+
   it('sees another robot and reports 888 when disabled', async () => {
     const w = await make();
     w.placeBall(0.9, 0.7);
