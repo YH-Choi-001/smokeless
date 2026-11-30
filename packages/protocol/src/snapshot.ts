@@ -1,10 +1,11 @@
 import { ROBOT_SLOTS } from './robot';
+import { SensorFrame } from './robot-abi';
 
 /**
  * Flat Float32Array snapshot layout posted from the sim worker to the renderer
  * (transferable, no per-field objects). Extend by appending; bump SNAPSHOT_VERSION.
  */
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 
 export const SnapshotIndex = {
   simTime: 0,
@@ -29,10 +30,19 @@ export const RobotField = {
 
 export const ROBOT_STRIDE = 8;
 
-export const SNAPSHOT_LENGTH = SnapshotIndex.robots + ROBOT_SLOTS * ROBOT_STRIDE;
+/** Per-robot sensor block (debug overlays and telemetry): the sensor frame, then 12 IR channels. */
+export const SENSOR_BLOCK_STRIDE = SensorFrame.LENGTH + 12;
+export const SENSORS_OFFSET = SnapshotIndex.robots + ROBOT_SLOTS * ROBOT_STRIDE;
+
+export const SNAPSHOT_LENGTH = SENSORS_OFFSET + ROBOT_SLOTS * SENSOR_BLOCK_STRIDE;
 
 export function robotOffset(slot: number): number {
   return SnapshotIndex.robots + slot * ROBOT_STRIDE;
+}
+
+/** Offset of a robot's sensor frame in the snapshot; IR channels follow at + SensorFrame.LENGTH. */
+export function sensorOffset(slot: number): number {
+  return SENSORS_OFFSET + slot * SENSOR_BLOCK_STRIDE;
 }
 
 export interface BallState {
