@@ -1,0 +1,16 @@
+{
+  "name": "@rcj/compiler",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@yowasp/clang": "22.0.0-git20695-13",
+    "@rcj/firmware": "workspace:*"
+  }
+}
