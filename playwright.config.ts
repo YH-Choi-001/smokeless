@@ -16,7 +16,8 @@ export default defineConfig({
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
   },
   webServer: {
-    command: 'pnpm --filter @rcj/web dev --port 5174 --strictPort',
+    // --bypass-lock: allow running alongside a developer's own `pnpm dev` (Vite 8 project lock).
+    command: 'pnpm --filter @rcj/web dev --port 5174 --strictPort --bypass-lock',
     url: 'http://localhost:5174',
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
