@@ -1,4 +1,4 @@
-import { IDLE_COMMAND, type RobotCommand } from '@rcj/protocol';
+import { IDLE_COMMAND, ROBOT_SLOTS, type RobotCommand } from '@rcj/protocol';
 import { jasonRectCtrl } from '@rcj/sim-core';
 import { useEffect } from 'react';
 import { programRuntime } from '../programs/programRuntime';
@@ -10,6 +10,7 @@ const SEND_INTERVAL_MS = 20;
 /**
  * Keyboard test driver for the selected robot until sketches can run (phase 3).
  * W/A/S/D move relative to the robot, Q/E turn, Space kicks, F toggles the dribbler.
+ * 1–4 select robot R1–R4 in any mode (the driven robot, sensor overlay, "Robot" camera).
  * Motor speeds come from the same Jason `rect_ctrl` maths students will call.
  */
 export function useKeyboardDriver(): void {
@@ -17,6 +18,7 @@ export function useKeyboardDriver(): void {
     const held = new Set<string>();
     let dribbler = false;
     let last = '';
+    let lastSlot = -1;
 
     const isTyping = (e: KeyboardEvent) =>
       e.target instanceof HTMLInputElement ||
@@ -25,6 +27,20 @@ export function useKeyboardDriver(): void {
 
     const onDown = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
+      // 1–4: select a robot (leave Ctrl/Cmd/Alt + digit to the browser).
+      const digit = Number(e.key);
+      if (
+        Number.isInteger(digit) &&
+        digit >= 1 &&
+        digit <= ROBOT_SLOTS &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        useAppStore.getState().selectSlot(digit - 1);
+        e.preventDefault();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === 'f' && !e.repeat) dribbler = !dribbler;
       if (['w', 'a', 's', 'd', 'q', 'e', ' ', 'f'].includes(k)) {
@@ -37,6 +53,11 @@ export function useKeyboardDriver(): void {
 
     const timer = setInterval(() => {
       const { selectedSlot, deployed, driveSpeed, mode } = useAppStore.getState();
+      // A newly selected robot gets the held keys' command even if it is unchanged.
+      if (selectedSlot !== lastSlot) {
+        lastSlot = selectedSlot;
+        last = '';
+      }
       // Competition robots are autonomous (R2018 §3.3, 2026 §3.2.1: no remote control).
       if (mode === 'competition') return;
       // A running sketch owns its robot; the keyboard only drives robots without one.

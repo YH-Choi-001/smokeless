@@ -452,7 +452,8 @@ function RobotsSection() {
             <button
               className="w-full text-xs font-semibold"
               onClick={() => selectSlot(slot)}
-              title="Drive this robot with the keyboard"
+              title={`Select this robot (key ${slot + 1})`}
+              aria-pressed={selected === slot}
             >
               R{slot + 1}
             </button>
@@ -507,8 +508,8 @@ function RobotsSection() {
       </label>
       {mode === 'development' ? (
         <p className="text-xs text-neutral-400">
-          W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click floor moves R
-          {selected + 1}
+          1–4 select · W/A/S/D move · Q/E turn · Space kick · F dribbler · Shift + double-click
+          floor moves R{selected + 1}
         </p>
       ) : null}
     </div>

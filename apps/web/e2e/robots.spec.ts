@@ -64,6 +64,18 @@ test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without error
   await expect(run).toBeDisabled();
   await expect(page.getByLabel('Simulation status')).toContainText('R3 needs compiling');
 
+  // Keys 1–4 select a robot; Ctrl + digit is left to the browser.
+  const robotButton = (n: number) => page.getByRole('button', { name: `R${n}`, exact: true });
+  await expect(robotButton(1)).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('canvas').click({ position: { x: 900, y: 700 } });
+  await page.keyboard.press('3');
+  await expect(robotButton(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(robotButton(1)).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+2');
+  await expect(robotButton(3)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('1');
+  await expect(robotButton(1)).toHaveAttribute('aria-pressed', 'true');
+
   await page.screenshot({ path: `${SHOTS}/robots-3d.png` });
   await page.getByRole('button', { name: '2D' }).click();
   await page.waitForTimeout(400);
