@@ -1,4 +1,6 @@
-# RCJ Soccer Simulator
+# Smokeless
+
+RCJ Soccer Simulator.
 
 A browser-only 3D simulator for RoboCup Junior Soccer Lightweight / Infrared. Students
 program robots in Arduino C++ against the Jason robot API.
