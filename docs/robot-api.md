@@ -22,7 +22,7 @@ Robot frame: origin at the robot centre on the floor. **+y = front** (kicker sid
 | Battery | **3S Li-Po**, 12.6 V max. Informational only: the linear motor model ignores voltage sag |
 | Motor indices | `LF = 0`, `RF = 1`, `RB = 2`, `LB = 3` (Jason `mtr_idx_t`) |
 | Motor sign | From Jason `rect_ctrl`: LF/RB drive along the (+x, +y) diagonal, and RF/LB along (+x, −y). Positive speed on all four motors rotates the robot **clockwise** |
-| Kicker | Front-mounted solenoid with extend and retract. **Impulse TBC.** Stroke and recharge time are profile params |
+| Kicker | Front-mounted solenoid with extend and retract. Modelled as a fixed impulse to the ball (default 0.3 N·s, **owner TBC**), 15 mm stroke, 0.5 s recharge (A21) |
 | Dribbler | Front-mounted rotating drum. When the ball sits fully inside the capture zone, the drum touches the ball **45° above the ball's centre**. Capture-zone depth comes from the active rule set: 3.0 cm (2018) or 1.5 cm (2026). The drum's position therefore depends on the selected ball (74 or 42 mm) |
 | Grayscale | **32** downward-facing sensors on a **Ø 16 cm** circle, 11.25° apart. **Channel 0 at the front, numbering clockwise** (ch k is at 11.25·k°) |
 | IR ring | **12** horizontal photodiodes on a **Ø 12 cm** circle, 30° apart. **Channel 1 at the front, numbering clockwise** (from Jason's `get_ir_max_idx` diagram) |
@@ -114,5 +114,5 @@ Sketches that use these fail to compile, with a clear diagnostic.
 All timing is virtual sim time (see CLAUDE.md, "Virtual time").
 
 ## 3. Open items
-1. **Kicker impulse/strength:** TBC by the owner. Until then, use a value that just passes the
-   active rule set's kicker-power test, marked `ASSUMPTION(A6)`.
+1. **Kicker impulse/strength:** TBC by the owner. The default 0.3 N·s (A21) passes the 2026
+   kicker-power test with both balls.

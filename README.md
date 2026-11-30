@@ -18,11 +18,13 @@ pnpm test:e2e   # browser smoke test (needs Google Chrome)
 
 ## Status
 
-Phase 1 (scaffold) is done:
+Phases 1–2 are done:
 - 2018 and 2026 fields generated from cited spec data.
 - Rapier physics for the ball, walls, wedges and goals.
-- Simulation in a Web Worker.
-- 2D/3D views.
+- Simulation in a Web Worker, with 2D/3D views.
 - Large and golf IR balls.
+- Up to 4 robots: Ø 21 cm chassis with a capture-zone-compliant notch, 4-omni-wheel drive,
+  kicker and dribbler.
+- Keyboard test driver: W/A/S/D/Q/E, Space to kick, F for the dribbler.
 
-Robots come in phase 2.
+Next is phase 3: compiling Arduino C++ sketches in the browser.

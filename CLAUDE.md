@@ -55,7 +55,7 @@ Related docs:
   merge the two.
 
 ### Still open
-- Kicker impulse/strength (TBC by the owner).
+- Kicker impulse/strength (TBC by the owner; default 0.3 N·s, see A21).
 
 ### Hardware datasheets
 - `docs/hardware/`: component specs supplied by the owner (originals plus English
@@ -207,13 +207,20 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
 - **Rolling resistance:** Rapier has none, so ball rolling resistance on carpet is an explicit
   opposing force and torque.
 - **Wedge:** model it (incline at the exterior wall, none inside goals in 2026), so balls roll back.
-- **Kicker:** the plunger is a kinematic body, or an impulse applied to a ball within reach.
-  The impulse is TBC; keep it a parameter.
+- **Robot body:** the chassis is a dynamic body with tilt locked. It rests on a frictionless
+  skid layer, so only the wheel model propels it.
+- **Front notch:** built so a held ball enters the convex hull by exactly the rule set's
+  capture depth (2018: 3.0 cm, 2026: 1.5 cm) and rests against the back plate.
+- **Kicker:** fixed **impulse** (not fixed speed), fired on the rising edge of the command once
+  recharged, if the ball is in front of the plunger.
+  - Launch speed = impulse / ball mass. The robot takes the recoil.
+  - The impulse is TBC by the owner. The default (A21) passes the 2026 kicker-power test with both balls.
 - **Dribbler:**
   - The drum's contact point is **45° above the ball centre** when the ball sits fully in the
-    capture zone of the active rule set (2018: 3.0 cm, 2026: 1.5 cm).
-  - So the drum height depends on the selected ball (74 mm or 42 mm). Derive it in `field-specs`.
-  - The drum applies backspin torque through contact friction.
+    capture zone, so the drum height depends on the selected ball. It is derived in `field-specs`.
+  - Rapier sees the drum as frictionless. `sim-core` applies moving-surface friction itself:
+    backspin, capped by μ·N with a compression preload (A22).
+  - **Keep μ < 1:** at a 45° contact, μ ≥ 1 lets the drum pull the ball in without limit.
 - **Integration:** ball CCD on, physics at ≥ 500 Hz by default (configurable), render interpolated.
 
 ### Sensors
