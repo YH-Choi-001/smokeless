@@ -126,10 +126,14 @@ Custom on top of Rapier:
 ### 2.5 Sensor models (`packages/sensors`)
 | Sensor | Model |
 |--------|-------|
-| IR ring (12) | Per-diode intensity from inverse-square distance, the ball's emission and modulation profile (stepped 74 mm vs plain-burst 42 mm golf ball), angular sensitivity and occlusion ray casts. The compound-eye maths then derives max, avg, idx and angle (361 = no ball) |
-| Ultrasonic (4) | Rapier cone/shape cast, first echo, beam width, 0–400 cm, 888 on no echo, ping-time cost, noise |
-| MPU-6050 | Integrated chassis yaw plus bias drift and noise, update rate. Reset semantics. Clockwise-positive degrees |
-| Grayscale (32) | Sample the marking map under each sensor footprint, apply a per-sensor response curve with calibration variance and noise, output a 10-bit `analogRead` value (white ≥ 512 > green; black < green) |
+| IR ring (12) | Per diode: inverse-square intensity × cos² lobe measured to the ball's nearest edge (an extended source up close) × occlusion (Rapier ray cast). Log response, `V1 + G·ln(I)`, clamped 0–255: the pulsed ball's stepped intensities make pulse width ∝ log intensity. Max/avg/idx, and the bearing as the vector sum of channels (361 = no ball). 200 Hz sample-and-hold |
+| Ultrasonic (4) | 5 rays across the beam (centre, ±10° yaw, ±6° pitch). First echo among hits that are not floor-like and within 50° incidence. 2–400 cm, 888 if none or disabled, 30 Hz |
+| MPU-6050 | Chassis yaw relative to power-on + seeded constant bias drift + noise, 100 Hz. `reset_heading` is handled in the firmware |
+| Grayscale (32) | 5-point footprint on the marking map (the ball, if under it) → reflectance → per-sensor offset/gain + noise → 10-bit `analogRead` (white ≥ 512 > green > black) |
+
+Sensors are stateful per robot (`SensorSuite`) and stepped inside `SimWorld`, so what a program
+reads depends only on sim time, never on how often it polls (deterministic). Debug values travel
+in the snapshot's sensor block for the overlay.
 
 ## 3. Risks and mitigations
 | Risk | Mitigation |

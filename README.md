@@ -18,7 +18,7 @@ pnpm test:e2e   # browser smoke test (needs Google Chrome)
 
 ## Status
 
-Phases 1–3 are done:
+Phases 1–4 are done:
 - 2018 and 2026 fields generated from cited spec data.
 - Rapier physics for the ball, walls, wedges and goals.
 - Simulation in a Web Worker, with 2D/3D views.
@@ -31,4 +31,7 @@ Phases 1–3 are done:
   WebAssembly. Each sketch runs in its own worker, in deterministic lockstep with the physics.
   Monaco editor, Serial monitor, sketches saved locally.
 
-Next is phase 4: sensor models (IR ring, ultrasonic, grayscale, MPU drift).
+- Sensor models: 12-channel IR ring, 4 ultrasonics, MPU-6050 with drift, and 32 grayscale
+  sensors, all deterministic, with a debug overlay.
+
+Next is phase 5: the development/competition mode switch, teams (1v0…2v2) and match setup.

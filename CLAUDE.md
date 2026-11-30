@@ -238,14 +238,22 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   over browser tests for behaviour.
 
 ### Sensors
-- Every model has update rate, latency, seeded noise, range limits and physical occlusion
-  (IR and ultrasonic use Rapier ray/shape casts).
+- **Where they live.** Models are in `packages/sensors` (pure; they see the world through
+  `SensorWorld`). Each deployed robot has a `SensorSuite` that `SimWorld` steps after every
+  physics step.
+- **Sampling.** Each sensor samples at its own rate with sample-and-hold. Programs read the
+  latest frame, so readings never depend on how often a sketch polls. Noise and calibration
+  spread are seeded per slot.
+- **Physics.** IR occlusion and ultrasonic echoes use Rapier ray casts that exclude the observing
+  robot and sensor colliders.
+- **Calibration.** The IR model is tuned to the owner's Jason sketch thresholds (held ball
+  avg > 70). Keep `packages/sensors/src/ir.test.ts` targets in sync if you retune it.
 - **Grayscale:**
   - Samples the 2D marking map from `field-specs`, never rendered pixels.
   - Returns 10-bit `analogRead` values: white line **≥ 512**, green carpet **< 512**. Black
     markings (2018 penalty lines, centre circle, neutral spots) read below green.
-- **IR:** the model receives the selected ball's emission/modulation profile. The large and golf
-  balls differ (see docs/rules/README.md).
+- **IR:** both balls currently use the same emission model. The modulation difference (stepped
+  vs plain bursts) is recorded in `BallSpec` for a future refinement.
 
 ### Referee
 - Rule sets live in `packages/referee/src/rules-2018/` and `rules-2026/`. One rule = one

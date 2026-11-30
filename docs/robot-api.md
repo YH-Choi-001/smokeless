@@ -114,15 +114,16 @@ Sketches that use these fail to compile, with a clear diagnostic.
 All timing is virtual sim time (see CLAUDE.md, "Robot programs"). Sketch compute between API
 calls is free. Each API call and each `loop()` pass costs virtual time (A23).
 
-### 2.12 Sensor availability (phase 3)
-The MPU-6050 heading is live. The IR ring, ultrasonics and grayscale sensors return their
-"nothing detected" values until phase 4:
+### 2.12 Sensor models (phase 4; `packages/sensors`)
+Every sensor samples at its own rate and holds its value, so readings depend only on simulation
+time. Noise and calibration spread are seeded per robot slot, so runs are deterministic.
 
-| Sensor | Value until phase 4 |
-|---|---|
-| IR | `get_ir_max_val`/`get_ir_avg_val` 0, `get_ir_max_idx` 1, `get_ir_ball_angle` 361 |
-| Ultrasonic | 888 |
-| `analogRead` | 0 |
+| Sensor | Behaviour | Rate |
+|---|---|---|
+| IR ring | Calibrated to Jason sketch thresholds: held ball avg ≈ 78–88 / max ≈ 255; 1 m ahead max ≈ 84; across the field max ≈ 24, avg > 0. Bearing within ±2° (vector sum of the 12 channels). Robots in the way attenuate the signal to 5 % (A24) | 200 Hz |
+| Ultrasonic | First echo within a ±10°/±6° beam, from 7 cm off-centre at 10 cm height. Sees walls, robots and goals (a 10 cm goal is inside the beam), not the floor. 888 when there is no echo or the sensor is disabled (A25) | 30 Hz |
+| MPU-6050 | Yaw relative to power-on (program start), clockwise-positive, ≈ 0.6°/min seeded drift, 0.1° noise (A26) | 100 Hz |
+| Grayscale (`analogRead`) | 4 mm footprint on the marking map: green ≈ 300, white ≈ 820, black ≈ 120, ±20 offset and ±3 % gain per sensor, ±6 noise. The ball under a sensor reads grey 450 / orange 600 (A27) | every step |
 
 ## 3. Open items
 1. **Kicker impulse/strength:** TBC by the owner. The default 0.375 N·s (A21) passes the 2026
