@@ -15,7 +15,8 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:preview": "VITE_E2E_HOOKS=1 pnpm build && PW_PREVIEW=1 playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
