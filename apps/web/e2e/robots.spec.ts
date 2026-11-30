@@ -22,7 +22,8 @@ test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without error
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 
   await page.goto('/');
-  await expect.poll(() => robotField(page, 0, 0)).toBe(1); // R1 deployed by default
+  // R1 is deployed by default. First load can be slow (dev-server dependency optimisation).
+  await expect.poll(() => robotField(page, 0, 0), { timeout: 30_000 }).toBe(1);
   const x0 = await robotField(page, 0, 1);
 
   // Drive forward (towards +X) for a moment.

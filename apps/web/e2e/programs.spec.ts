@@ -21,7 +21,8 @@ test('compiles a sketch in the browser and runs it on robot 1', async ({ page })
   await expect(panel).toBeVisible();
   await expect(panel.locator('.monaco-editor')).toBeVisible({ timeout: 30_000 });
 
-  await expect.poll(() => robotX(page, 0)).not.toBeNaN();
+  // First load can be slow (dev-server dependency optimisation, three browsers at once).
+  await expect.poll(() => robotX(page, 0), { timeout: 30_000 }).not.toBeNaN();
   const x0 = await robotX(page, 0);
   await panel.getByRole('button', { name: /Compile & run/ }).click();
   // First compile downloads the toolchain (~100 MB from the dev server).
