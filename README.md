@@ -1,6 +1,8 @@
 # Smokeless
 
-RCJ Soccer Simulator.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+RCJ Soccer Simulator. Open source under the [MIT License](LICENSE).
 
 A browser-only 3D simulator for RoboCup Junior Soccer Lightweight / Infrared. Students
 program robots in Arduino C++ against the Jason robot API.
@@ -52,3 +54,22 @@ Phases 1–7 are done:
 - Camera presets in 3D (side, top, behind either goal, follow the ball or the selected robot).
   Simulation speed up to 8×, with a notice when the computer cannot keep up.
 - **Export / Import** a workspace (the four sketches and the whole setup) as one JSON file.
+
+## License
+
+Smokeless is open source under the [MIT License](LICENSE). Contributions are welcome.
+
+- The Jason robot API in `firmware/` is reproduced with its author's permission under the same
+  licence.
+- The Arduino API surface is re-implemented; no Arduino core (LGPL) source is included.
+- Runtime dependencies are under MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0/Apache-2.0
+  licences (`pnpm licenses list --prod`).
+
+### Third-party material
+
+These files are kept for reference and are **not** covered by the MIT License. They remain the
+property of their owners:
+
+- `docs/rules/`: RoboCupJunior Soccer rules and specifications (2018 draft, 2026), © the
+  RoboCupJunior Soccer committee.
+- `docs/hardware/chr-gm25-370/*.jpg|webp`: the motor seller's specification sheet and drawing.

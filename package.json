@@ -1,6 +1,12 @@
 {
   "name": "smokeless",
   "private": true,
+  "license": "MIT",
+  "description": "Browser-only 3D simulator for RoboCup Junior Soccer Lightweight / Infrared",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YH-Choi-001/smokeless.git"
+  },
   "type": "module",
   "packageManager": "pnpm@10.28.1",
   "engines": {

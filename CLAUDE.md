@@ -189,6 +189,9 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   - `Arduino.h` must stay light (no libc++ headers) so sketch compiles stay fast.
   - Keep `robot_host.h` in sync with `@rcj/protocol` `robot-abi.ts`. A test enforces it.
 - **Licensing:**
+  - The project is open source under the **MIT License** (`LICENSE`). Everything we write is MIT;
+    dependencies must be MIT-compatible (see §6). Third-party documents in `docs/rules/` and
+    `docs/hardware/` keep their owners' terms (listed in the README).
   - Don't copy Arduino core sources (LGPL) into `firmware/`. Re-implement the API surface.
   - The Jason author (the project owner) has approved using the Jason API under this
     project's licence, so the Jason API and its motion maths may be reproduced.
