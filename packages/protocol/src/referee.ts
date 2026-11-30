@@ -1,9 +1,11 @@
-import type { GoalColor } from './config';
-import type { RobotPose } from './robot';
-import type { Team } from './match';
+import { z } from 'zod';
+import { GoalColorSchema } from './config';
+import { TeamSchema } from './match';
+import { ROBOT_SLOTS, type RobotPose } from './robot';
 
 /** CLAUDE.md R6: the automatic referee enforces the rules, or the human is the only referee. */
-export type RefereeMode = 'auto' | 'human';
+export const RefereeModeSchema = z.enum(['auto', 'human']);
+export type RefereeMode = z.infer<typeof RefereeModeSchema>;
 
 export type PenaltyReason = 'outOfBounds' | 'damaged';
 
@@ -19,38 +21,46 @@ export interface Penalty {
   removedAt: { x: number; z: number };
 }
 
-export type RefereeCallKind =
-  | 'goal'
-  | 'outOfBounds'
-  | 'pushedOut'
-  | 'damaged'
-  | 'returned'
-  | 'pushing'
-  | 'multipleDefense'
-  | 'lackOfProgress'
-  | 'outOfReach'
-  | 'goalEntry'
-  | 'neutralKickoff'
-  | 'penaltiesCleared'
-  | 'ballPlaced'
-  | 'robotPlaced';
+export const RefereeCallKindSchema = z.enum([
+  'goal',
+  'outOfBounds',
+  'pushedOut',
+  'damaged',
+  'returned',
+  'pushing',
+  'multipleDefense',
+  'lackOfProgress',
+  'outOfReach',
+  'goalEntry',
+  'neutralKickoff',
+  'penaltiesCleared',
+  'ballPlaced',
+  'robotPlaced',
+]);
+export type RefereeCallKind = z.infer<typeof RefereeCallKindSchema>;
 
 /** One referee decision, for the UI log and the match record. */
-export interface RefereeLogEntry {
+export const RefereeLogEntrySchema = z.object({
   /** Sim time (s). */
-  t: number;
-  half: 1 | 2;
+  t: z.number(),
+  half: z.union([z.literal(1), z.literal(2)]),
   /** Match clock in the half (s). */
-  clockS: number;
-  kind: RefereeCallKind;
-  slot?: number;
-  team?: Team;
-  goal?: GoalColor;
+  clockS: z.number(),
+  kind: RefereeCallKindSchema,
+  slot: z
+    .number()
+    .int()
+    .min(0)
+    .max(ROBOT_SLOTS - 1)
+    .optional(),
+  team: TeamSchema.optional(),
+  goal: GoalColorSchema.optional(),
   /** Human-readable explanation, citing the rule. */
-  detail: string;
+  detail: z.string(),
   /** Made by the automatic referee (false = human referee). */
-  auto: boolean;
-}
+  auto: z.boolean(),
+});
+export type RefereeLogEntry = z.infer<typeof RefereeLogEntrySchema>;
 
 /** Referee state shown in the UI (sent with the match state). */
 export interface RefereeSnapshot {
