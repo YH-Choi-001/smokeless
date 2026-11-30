@@ -1,22 +1,25 @@
 import type { GoalColor, SimConfig } from './config';
+import type { RobotCommand, RobotPlacement, RobotPose } from './robot';
 
-/** Main thread → sim worker. */
+/** Main thread → sim worker. Messages are processed strictly in order. */
 export type ToSimMessage =
-  | { type: 'init'; config: SimConfig }
+  | { type: 'init'; config: SimConfig; robots: RobotPlacement[] }
   | { type: 'setRunning'; running: boolean }
   | { type: 'setSpeed'; speed: number }
   | { type: 'step'; steps: number }
   | { type: 'resetBall' }
   | { type: 'placeBall'; x: number; z: number }
-  /** Sets the ball's horizontal velocity (m/s); a stand-in for kicks until robots exist. */
-  | { type: 'setBallVelocity'; vx: number; vz: number };
+  /** Sets the ball's horizontal velocity (m/s); a stand-in for kicks without robots. */
+  | { type: 'setBallVelocity'; vx: number; vz: number }
+  | { type: 'deployRobot'; slot: number; pose: RobotPose }
+  | { type: 'benchRobot'; slot: number }
+  | { type: 'placeRobot'; slot: number; pose: RobotPose }
+  | { type: 'setRobotCommand'; slot: number; command: RobotCommand };
 
 /** Events detected by the physics layer (not referee decisions). */
-export type SimEvent = {
-  kind: 'ballTouchedGoalBack';
-  goal: GoalColor;
-  simTime: number;
-};
+export type SimEvent =
+  | { kind: 'ballTouchedGoalBack'; goal: GoalColor; simTime: number }
+  | { kind: 'kick'; slot: number; simTime: number };
 
 /** Sim worker → main thread. */
 export type FromSimMessage =
