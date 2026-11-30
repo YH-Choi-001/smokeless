@@ -5,6 +5,7 @@ import { initialMatchState, reduceMatch } from './match';
 import {
   applyHumanCall,
   initialRefereeState,
+  refereeOnHumanGoal,
   refereeOnKickoff,
   stepReferee,
   type RefereeRobot,
@@ -400,6 +401,23 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     const { commands, state } = hold(rs, [defender, attacker], ball, 10, 10.4);
     expect(commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
     expect(state.log.some((e) => e.kind === 'pushing')).toBe(true);
+  });
+});
+
+describe('human referee goals', () => {
+  it('logs a goal called from the panel like an automatic one, only while playing', () => {
+    const match = playing('2026');
+    const s = refereeOnHumanGoal(initialRefereeState('human', 0), 12, match, 'home', '2026');
+    expect(s.log).toHaveLength(1);
+    expect(s.log[0]).toMatchObject({
+      t: 12,
+      kind: 'goal',
+      team: 'home',
+      goal: match.homeAttacks,
+      auto: false,
+    });
+    const kickoff = { ...match, phase: 'kickoff' as const };
+    expect(refereeOnHumanGoal(s, 13, kickoff, 'away', '2026').log).toHaveLength(1);
   });
 });
 

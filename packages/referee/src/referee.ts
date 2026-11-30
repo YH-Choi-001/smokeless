@@ -760,6 +760,33 @@ export function applyHumanCall(
  * At every kick-off all penalised robots may return (R2018 §1.3, 2026 §2.3.6); the kick-off
  * placement puts them back on the field.
  */
+/**
+ * A goal called by the human referee (the panel's goal button, a MatchEvent): logged like the
+ * automatic referee's, so it reaches the match record and the replay markers. Ignored unless the
+ * ball is in play.
+ */
+export function refereeOnHumanGoal(
+  prev: RefereeState,
+  t: number,
+  match: MatchState,
+  team: Team,
+  ruleSet: RuleSet,
+): RefereeState {
+  if (match.phase !== 'playing') return prev;
+  const goal = attackingGoal(match, team);
+  const entry: RefereeLogEntry = {
+    t,
+    half: match.half,
+    clockS: match.clockS,
+    kind: 'goal',
+    team,
+    goal,
+    detail: `Goal for ${team} in the ${goal} goal, called by the referee (${ruleSet === '2018' ? 'R2018 §1.6' : '2026 §2.4.1'})`,
+    auto: false,
+  };
+  return { ...prev, log: [...prev.log, entry].slice(-MAX_LOG) };
+}
+
 export function refereeOnKickoff(
   prev: RefereeState,
   t: number,
