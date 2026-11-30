@@ -3,6 +3,7 @@ import { simClient } from '../sim/simClient';
 import type { FromRobotMessage, ToRobotMessage } from './robot.worker';
 
 export interface RuntimeListener {
+  started(slot: number): void;
   serial(slot: number, bytes: Uint8Array): void;
   ended(slot: number, outcome: ProgramOutcome): void;
 }
@@ -32,9 +33,13 @@ class ProgramRuntime {
   }
 
   async start(slot: number, wasm: Uint8Array): Promise<void> {
-    const module = await WebAssembly.compile(wasm as BufferSource);
-    this.modules.set(slot, module);
-    this.launch(slot, module);
+    await this.load(slot, wasm);
+    this.runLast(slot);
+  }
+
+  /** Keeps a compiled program for the slot without starting it. */
+  async load(slot: number, wasm: Uint8Array): Promise<void> {
+    this.modules.set(slot, await WebAssembly.compile(wasm as BufferSource));
   }
 
   hasProgram(slot: number): boolean {
@@ -92,6 +97,7 @@ class ProgramRuntime {
     };
     this.running.set(slot, entry);
     worker.postMessage({ type: 'run', module, sab } satisfies ToRobotMessage);
+    this.listener?.started(slot);
   }
 }
 

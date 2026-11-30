@@ -24,6 +24,20 @@ test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without error
   await page.goto('/');
   // R1 is deployed by default. First load can be slow (dev-server dependency optimisation).
   await expect.poll(() => robotField(page, 0, 0), { timeout: 30_000 }).toBe(1);
+
+  // The simulation needs R1's code compiled before it can run.
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: 'Compile', exact: true }).click();
+  await expect(run).toBeEnabled({ timeout: 180_000 });
+  // Hand R1 to the keyboard: stop its program (a running program owns its robot).
+  await page.getByRole('button', { name: '</> Code' }).click();
+  await page
+    .getByLabel('Code panel', { exact: true })
+    .getByRole('button', { name: /Stop/ })
+    .click();
+  await page.getByRole('button', { name: '</> Code' }).click();
+  await run.click();
   const x0 = await robotField(page, 0, 1);
 
   // Drive forward (towards +X) for a moment.
@@ -44,9 +58,11 @@ test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without error
   await expect(page.getByText(/dribbler on/)).toBeVisible();
   await page.keyboard.press(' ');
 
-  // Deploy robot 3.
+  // Deploy robot 3: its code is not compiled yet, so the simulation pauses and cannot run.
   await page.getByLabel('Deploy robot 3').check();
   await expect.poll(() => robotField(page, 2, 0)).toBe(1);
+  await expect(run).toBeDisabled();
+  await expect(page.getByLabel('Simulation status')).toContainText('R3 needs compiling');
 
   await page.screenshot({ path: `${SHOTS}/robots-3d.png` });
   await page.getByRole('button', { name: '2D' }).click();

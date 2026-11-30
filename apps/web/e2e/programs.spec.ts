@@ -24,9 +24,16 @@ test('compiles a sketch in the browser and runs it on robot 1', async ({ page })
   // First load can be slow (dev-server dependency optimisation, three browsers at once).
   await expect.poll(() => robotX(page, 0), { timeout: 30_000 }).not.toBeNaN();
   const x0 = await robotX(page, 0);
+  // The simulation cannot run until R1's code is compiled.
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await expect(run).toBeDisabled();
+  await expect(page.getByLabel('Simulation status')).toContainText('R1 needs compiling');
+  await page.screenshot({ path: `${SHOTS}/compile-gate.png` });
   await panel.getByRole('button', { name: /Compile & run/ }).click();
   // First compile downloads the toolchain (~100 MB from the dev server).
   await expect(panel.getByRole('status')).toHaveText(/Running/, { timeout: 180_000 });
+  await expect(run).toBeEnabled();
+  await run.click();
   await expect(panel.getByLabel('Serial output')).toContainText('R1 ready', { timeout: 20_000 });
   // The default sketch chases the ball with the IR ring and reports what it sees.
   await expect(panel.getByLabel('Serial output')).toContainText(
@@ -50,6 +57,9 @@ test('compiles a sketch in the browser and runs it on robot 1', async ({ page })
   await panel.locator('.monaco-editor').click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('void setup() {\n  undefinedThing = 1;\n}\nvoid loop() {}\n');
+  // Edited code is no longer compiled: the simulation pauses and cannot run.
+  await expect(run).toBeDisabled();
+  await expect(page.getByLabel('Simulation status')).toContainText('R1 needs compiling');
   await panel.getByRole('button', { name: /Compile & run/ }).click();
   await expect(panel.getByRole('status')).toHaveText(/Compile failed/, { timeout: 60_000 });
   await expect(panel.getByLabel('Diagnostics')).toContainText(/error line 2: .*undefinedThing/);

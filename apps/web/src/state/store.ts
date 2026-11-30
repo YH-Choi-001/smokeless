@@ -95,7 +95,8 @@ export const useAppStore = create<AppState>()((set, get) => {
   return {
     config: defaultSimConfig({ fieldEdition: '2026' }),
     view: '3d',
-    running: true,
+    // Paused until every robot on the field runs compiled code (compile gate, programStore).
+    running: false,
     speed: 1,
     shotSpeed: 2,
     events: [],
@@ -210,8 +211,9 @@ export const useAppStore = create<AppState>()((set, get) => {
 
 // Start the worker with the initial config and route its events into the log.
 {
-  const { config, deployed } = useAppStore.getState();
+  const { config, deployed, running } = useAppStore.getState();
   simClient.send({ type: 'init', config, robots: placements(deployed) });
+  simClient.send({ type: 'setRunning', running });
 }
 simClient.onEvents((events) => useAppStore.getState().logEvents(events));
 

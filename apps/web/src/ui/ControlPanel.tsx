@@ -15,7 +15,7 @@ import {
   type Team,
 } from '@rcj/protocol';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useProgramStore } from '../programs/programStore';
+import { isCompiled, useProgramStore } from '../programs/programStore';
 import { simClient } from '../sim/simClient';
 import { useAppStore, type AppMode, type ViewMode } from '../state/store';
 import { MatchPanel } from './MatchPanel';
@@ -120,25 +120,7 @@ export function ControlPanel() {
         />
       </Row>
 
-      <Row label="Sim">
-        <div className="flex gap-1">
-          <Button onClick={() => s.setRunning(!s.running)}>{s.running ? 'Pause' : 'Run'}</Button>
-          <Button disabled={s.running} onClick={() => simClient.send({ type: 'step', steps: 10 })}>
-            Step
-          </Button>
-          <select
-            className="rounded bg-neutral-800 px-1"
-            value={s.speed}
-            onChange={(e) => s.setSpeed(Number(e.target.value))}
-          >
-            {SPEEDS.map((v) => (
-              <option key={v} value={v}>
-                {v}×
-              </option>
-            ))}
-          </select>
-        </div>
-      </Row>
+      <SimControls />
 
       <RobotsSection />
 
@@ -196,6 +178,80 @@ export function ControlPanel() {
         </ul>
       </div>
     </aside>
+  );
+}
+
+/**
+ * Compile / Run / Step / speed. The simulation only runs while every robot on the field runs
+ * compiled code (the compile gate in programStore pauses it otherwise).
+ */
+function SimControls() {
+  const running = useAppStore((s) => s.running);
+  const speed = useAppStore((s) => s.speed);
+  const deployed = useAppStore((s) => s.deployed);
+  const slots = useProgramStore((s) => s.slots);
+  const compilingAll = useProgramStore((s) => s.compilingAll);
+  const notice = useProgramStore((s) => s.compileNotice);
+  const toolchain = useProgramStore((s) => s.toolchain);
+  const { setRunning, setSpeed } = useAppStore.getState();
+  const pending = slots.flatMap((p, i) => (deployed[i] && !isCompiled(p) ? [i] : []));
+  const compiling = compilingAll || slots.some((p) => p.status === 'compiling');
+  const canRun = pending.length === 0 && !compiling;
+
+  let status = '';
+  if (compiling) {
+    status =
+      toolchain.phase === 'loading' && toolchain.total > 0
+        ? `Downloading the compiler (first time only)… ${Math.round((toolchain.done / toolchain.total) * 100)}%`
+        : 'Compiling…';
+  } else if (notice) status = notice;
+  else if (pending.length > 0) {
+    status = `${pending.map((i) => `R${i + 1}`).join(', ')} need${pending.length === 1 ? 's' : ''} compiling before the simulation can run`;
+  }
+
+  return (
+    <div className="space-y-1">
+      <Row label="Sim">
+        <div className="flex gap-1">
+          <Button
+            onClick={() => void useProgramStore.getState().compileField()}
+            disabled={pending.length === 0 || compiling}
+          >
+            Compile
+          </Button>
+          <Button onClick={() => setRunning(!running)} disabled={!running && !canRun}>
+            {running ? 'Pause' : 'Run'}
+          </Button>
+          <Button
+            disabled={running || !canRun}
+            onClick={() => simClient.send({ type: 'step', steps: 10 })}
+          >
+            Step
+          </Button>
+          <select
+            className="rounded bg-neutral-800 px-1"
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value))}
+            aria-label="Simulation speed"
+          >
+            {SPEEDS.map((v) => (
+              <option key={v} value={v}>
+                {v}×
+              </option>
+            ))}
+          </select>
+        </div>
+      </Row>
+      {status ? (
+        <p
+          className={`text-xs ${notice && !compiling ? 'text-red-400' : 'text-amber-300'}`}
+          role="status"
+          aria-label="Simulation status"
+        >
+          {status}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

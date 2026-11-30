@@ -1,6 +1,7 @@
 import { ROBOT_SLOTS } from '@rcj/protocol';
 import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
 import { useProgramStore, type ProgramSlot } from '../../programs/programStore';
+import { useAppStore } from '../../state/store';
 
 const SketchEditor = lazy(() => import('./SketchEditor'));
 
@@ -57,6 +58,7 @@ function StatusDot({ slot }: { slot: ProgramSlot }) {
   const color = slot.unresponsive
     ? 'bg-amber-400'
     : {
+        ready: 'bg-sky-600',
         idle: 'bg-neutral-600',
         compiling: 'bg-sky-400 animate-pulse',
         running: 'bg-emerald-400',
@@ -70,10 +72,12 @@ function StatusDot({ slot }: { slot: ProgramSlot }) {
 
 function Toolbar({ slot, state }: { slot: number; state: ProgramSlot }) {
   const { compileAndRun, stop } = useProgramStore.getState();
+  const competition = useAppStore((s) => s.mode === 'competition');
   const busy = state.status === 'compiling';
   const status = state.unresponsive
     ? 'Unresponsive: a loop without delay() or sensor calls?'
     : {
+        ready: 'Compiled · starts on the whistle',
         idle: 'Not running',
         compiling: 'Compiling…',
         running: 'Running',
@@ -85,7 +89,7 @@ function Toolbar({ slot, state }: { slot: number; state: ProgramSlot }) {
   return (
     <div className="flex items-center gap-2 border-b border-neutral-800 px-3 py-2">
       <ToolButton onClick={() => void compileAndRun(slot)} disabled={busy} primary>
-        ▶ Compile &amp; run
+        {competition ? 'Compile' : '▶ Compile & run'}
       </ToolButton>
       <ToolButton onClick={() => stop(slot)} disabled={state.status !== 'running'}>
         ■ Stop

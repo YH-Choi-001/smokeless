@@ -17,6 +17,9 @@ test('loads cross-origin isolated, runs the sim, and switches field and view', a
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
   await expect(page.locator('canvas')).toBeVisible();
+  // With no robot on the field there is no code to compile, so the simulation may run.
+  await page.getByLabel('Deploy robot 1').uncheck();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   // The sim worker is stepping: the clock advances.
   await expect.poll(() => simTime(page), { timeout: 10_000 }).toBeGreaterThan(0.5);
   await page.screenshot({ path: `${SHOTS}/2026-3d.png` });

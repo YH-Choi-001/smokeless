@@ -35,6 +35,13 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   const panel = page.getByLabel('Match', { exact: true });
   await expect(panel).toContainText('1v1');
 
+  // R3's code is not compiled yet: compile everything on the field, then run the simulation.
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await expect(run).toBeDisabled();
+  await page.getByRole('button', { name: 'Compile', exact: true }).click();
+  await expect(run).toBeEnabled({ timeout: 60_000 });
+  await run.click();
+
   await panel.getByRole('button', { name: 'Start match' }).click();
   const board = page.getByLabel('Scoreboard');
   await expect(board).toContainText('Kick-off');
@@ -45,7 +52,6 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
 
   await panel.getByRole('button', { name: '▶ Whistle' }).click();
   await expect(board).toContainText('Playing');
-  await expect(panel).toContainText('R3 has no compiled program');
   // The countdown runs and R1's program drives it towards the ball.
   await expect(page.getByTestId('match-clock')).not.toHaveText('10:00', { timeout: 5_000 });
   await expect
