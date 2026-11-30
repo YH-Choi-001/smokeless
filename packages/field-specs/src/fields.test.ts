@@ -3,7 +3,8 @@ import { FIELD_2018, FIELD_2026, getFieldSpec } from './fields';
 import { buildFieldGeometry, goalMouthX } from './geometry';
 import { buildMarkings, markingAt, neutralSpots } from './markings';
 import type { BoxPrimitive, ConvexPrimitive } from './types';
-import { getBallSpec } from './balls';
+import { BALLS, getBallSpec } from './balls';
+import { MAX_ROLLING_RESISTANCE } from './physics-materials';
 import { ROBOT_PROFILE, buildRobotGeometry, wheelMaxSpeed } from './robot';
 import { getRobotLimits } from './rules';
 
@@ -154,4 +155,14 @@ describe('robot geometry', () => {
     expect(lb!.x).toBeCloseTo(s);
     expect(lb!.z).toBeCloseTo(-s);
   });
+});
+
+describe('balls', () => {
+  it.each(Object.values(BALLS))(
+    '$label rolls back off the wedge (c_rr below the slope limit)',
+    (ball) => {
+      expect(ball.rollingResistance).toBeGreaterThan(0);
+      expect(ball.rollingResistance).toBeLessThan(MAX_ROLLING_RESISTANCE);
+    },
+  );
 });

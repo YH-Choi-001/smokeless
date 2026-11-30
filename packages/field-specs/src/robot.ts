@@ -41,9 +41,10 @@ export const ROBOT_PROFILE = {
     stroke: 0.015,
     rechargeTime: 0.5,
     // ASSUMPTION(A6/A21): impulse delivered to the ball (N·s); the launch speed then depends on
-    // the ball's mass. Owner TBC. 0.3 N·s → 3.0 m/s (large ball), 5.2 m/s (golf ball): mid-window
-    // of 0.25–0.35 N·s in which both balls reach the far goal yet pass the 2026 kicker test.
-    impulse: 0.3,
+    // the ball's mass. Owner TBC. 0.375 N·s → 3.75 m/s (large ball), 6.5 m/s (golf ball): middle
+    // of the 0.30–0.45 N·s window in which both balls reach the far goal yet pass the 2026
+    // kicker test (with the A11 rolling resistance).
+    impulse: 0.375,
   },
   dribbler: {
     // ASSUMPTION(A22): Ø16 mm rubber drum, 3 m/s max surface speed, μ = 0.5, and a 2 N

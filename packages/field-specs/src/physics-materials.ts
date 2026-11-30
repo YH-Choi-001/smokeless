@@ -25,10 +25,10 @@ export const PHYSICS_MATERIALS: Record<PhysicsMaterialId, PhysicsMaterial> = {
 };
 
 /**
- * Ball rolling resistance on carpet, as a deceleration coefficient (a = c_rr · g).
- * Rapier has no rolling resistance, so sim-core applies it explicitly (CLAUDE.md §4).
- * ASSUMPTION(A11): 0.03 (≈0.3 m/s²); calibrate with roll-out tests on a real carpet.
+ * Upper bound for a ball's carpet rolling-resistance coefficient (BallSpec.rollingResistance):
+ * the wedge (10 cm base, 2 cm rise) must still roll a resting ball back into play, i.e.
+ * c_rr · g < (5/7) · g · sin θ for a rolling solid sphere.
  */
-export const BALL_ROLLING_RESISTANCE = 0.03;
+export const MAX_ROLLING_RESISTANCE = (5 / 7) * Math.sin(Math.atan2(0.02, 0.1));
 
 export const GRAVITY = 9.81;

@@ -1,3 +1,4 @@
+import { GRAVITY } from '@rcj/field-specs';
 import { defaultSimConfig, type BallType, type FieldEdition } from '@rcj/protocol';
 import { describe, expect, it } from 'vitest';
 import { SimWorld } from './world';
@@ -25,15 +26,20 @@ describe('SimWorld', () => {
     w.dispose();
   });
 
-  it.each(balls)('stops a rolling %s ball through rolling resistance', async (ball) => {
+  it.each(balls)('stops a rolling %s ball where its rolling resistance predicts', async (ball) => {
     const w = await make('2026', ball);
-    w.setBallVelocity(0, 0.5);
-    w.stepMany(steps(w, 6));
+    const v0 = 1.0;
+    w.setBallVelocity(0, v0);
+    w.stepMany(steps(w, 4));
     const v = w.ballVelocity();
     expect(Math.hypot(v.x, v.z)).toBeLessThan(0.005);
+    // A launched (non-spinning) solid sphere slides until rolling at 5/7 · v0, then decelerates
+    // at c_rr · g. Allow some slack for the short sliding phase.
+    const vRoll = (5 / 7) * v0;
+    const expected = (vRoll * vRoll) / (2 * w.ball.rollingResistance * GRAVITY);
     const travelled = w.ballPosition().z;
-    expect(travelled).toBeGreaterThan(0.1);
-    expect(travelled).toBeLessThan(0.6);
+    expect(travelled).toBeGreaterThan(0.85 * expected);
+    expect(travelled).toBeLessThan(1.25 * expected + 0.02);
     w.dispose();
   });
 

@@ -55,7 +55,7 @@ Related docs:
   merge the two.
 
 ### Still open
-- Kicker impulse/strength (TBC by the owner; default 0.3 N·s, see A21).
+- Kicker impulse/strength (TBC by the owner; default 0.375 N·s, see A21).
 
 ### Hardware datasheets
 - `docs/hardware/`: component specs supplied by the owner (originals plus English

@@ -5,7 +5,6 @@ import RAPIER, {
   type World,
 } from '@dimforge/rapier3d-deterministic-compat';
 import {
-  BALL_ROLLING_RESISTANCE,
   GRAVITY,
   ROBOT_PROFILE,
   buildFieldGeometry,
@@ -401,7 +400,7 @@ export class SimWorld {
     const v = this.ballBody.linvel();
     const w = this.ballBody.angvel();
     const speed = Math.hypot(v.x, v.y, v.z);
-    const dv = BALL_ROLLING_RESISTANCE * GRAVITY * this.dt;
+    const dv = this.ball.rollingResistance * GRAVITY * this.dt;
     if (speed > 1e-9) {
       const k = Math.max(0, speed - dv) / speed;
       this.ballBody.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true);
