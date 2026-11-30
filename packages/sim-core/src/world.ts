@@ -112,6 +112,11 @@ export class SimWorld {
     return this._stepIndex * this.dt;
   }
 
+  /** Simulation time in whole microseconds (exact for integer µs timesteps). */
+  get simTimeUs(): number {
+    return Math.round((this._stepIndex * 1e6) / this.config.physicsHz);
+  }
+
   get ballRadius(): number {
     return this.ball.diameter / 2;
   }
