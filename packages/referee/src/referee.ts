@@ -586,18 +586,19 @@ function multipleDefenseOffender(
   for (const team of ['home', 'away'] as Team[]) {
     const mates = robots.filter((r) => r.team === team);
     if (mates.length < 2) continue;
-    const sides: (1 | -1)[] = is2018(view) ? [ownGoalSide(view, match, team)] : [1, -1];
-    for (const side of sides) {
-      const inArea = mates.filter((r) => diskPartlyInPenalty(view.spec, side, r.x, r.z));
-      if (inArea.length < 2) continue;
-      // 2018: only when it "substantially affects the game": the ball is near the area.
-      if (
-        is2018(view) &&
-        penaltyAreaSdf(view.spec, side, view.ball.x, view.ball.z) > P.multipleDefense.ballNear2018
-      )
-        continue;
-      return inArea.reduce((far, r) => (distToBall(r, view) > distToBall(far, view) ? r : far));
-    }
+    // Only the defending team's own penalty area counts: attackers in the opponent's area are
+    // never multiple defence (R2018 §1.12 "its own penalty area"; 2026 §2.6.2 per the owner,
+    // 2026-11-30).
+    const side = ownGoalSide(view, match, team);
+    const inArea = mates.filter((r) => diskPartlyInPenalty(view.spec, side, r.x, r.z));
+    if (inArea.length < 2) continue;
+    // 2018: only when it "substantially affects the game": the ball is near the area.
+    if (
+      is2018(view) &&
+      penaltyAreaSdf(view.spec, side, view.ball.x, view.ball.z) > P.multipleDefense.ballNear2018
+    )
+      continue;
+    return inArea.reduce((far, r) => (distToBall(r, view) > distToBall(far, view) ? r : far));
   }
   return null;
 }

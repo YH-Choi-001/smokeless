@@ -256,6 +256,19 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     ]);
   });
 
+  it('never calls multiple defence on attackers in the opponent penalty area', () => {
+    // Both home robots (attacking +X) partly inside the away team's penalty area; ball nearby.
+    const front = gl - spec.penaltyArea.depth;
+    const scene = [
+      { slot: 0, x: front + 0.05, z: 0.1 },
+      { slot: 1, x: front + 0.05, z: -0.3 },
+    ];
+    const ball = { x: front - 0.15, z: 0.15 };
+    const { commands, state } = hold(rs, scene, ball, 10, 15);
+    expect(commands.filter((c) => c.kind === 'placeRobot' || c.kind === 'removeRobot')).toEqual([]);
+    expect(state.log.some((e) => e.kind === 'multipleDefense')).toBe(false);
+  });
+
   it('calls pushing at the penalty area and moves the ball (2018: only against the goalie)', () => {
     const front = gl - spec.penaltyArea.depth;
     // Away robot in its own area (fully inside in 2018 = goalie); home attacker touching it and the ball.
