@@ -157,6 +157,22 @@ describe('MPU-6050', () => {
   });
 });
 
+describe('robot carried off and back', () => {
+  it('keeps its MPU zero (heading reflects the real rotation) and reads no sensors while benched', async () => {
+    const w = await make();
+    w.placeBall(0.9, 0.7);
+    w.deployRobot(0, { x: 0, z: 0, yaw: 0 });
+    settle(w, 0.05);
+    w.benchRobot(0);
+    expect(w.robotSensorFrame(0)).toBeNull();
+    w.deployRobot(0, { x: 0.3, z: 0.3, yaw: Math.PI }); // put back facing the other way
+    settle(w, 0.05);
+    const h = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
+    expect(Math.abs(h - 180)).toBeLessThan(2);
+    w.dispose();
+  });
+});
+
 describe('sensor determinism', () => {
   it('produces identical sensor frames for identical runs', async () => {
     const run = async () => {

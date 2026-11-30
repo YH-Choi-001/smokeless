@@ -210,12 +210,16 @@ export class SimWorld {
     checkSlot(slot);
     if (this.robots[slot]) {
       this.robots[slot]!.setPose(pose);
+      this.sensors[slot]?.invalidate();
       return;
     }
     this.robots[slot] = new SimRobot(this.world, this.robotGeometry, slot, pose);
-    // Sensor noise and calibration spread are seeded per robot slot (deterministic).
-    this.sensors[slot] = new SensorSuite(deriveSeed(this.config.seed, slot));
-    this.sensors[slot]!.update(this.simTimeUs, this.sensorWorld(slot));
+    // A robot carried off and back keeps its sensors (the MPU stays powered and keeps its zero).
+    // Noise and calibration spread are seeded per robot slot (deterministic).
+    if (!this.sensors[slot]) {
+      this.sensors[slot] = new SensorSuite(deriveSeed(this.config.seed, slot));
+      this.sensors[slot]!.update(this.simTimeUs, this.sensorWorld(slot));
+    }
     // Ray casts only see the new robot after a physics step: re-sample on the next one.
     this.sensors[slot]!.invalidate();
   }
@@ -224,19 +228,18 @@ export class SimWorld {
     checkSlot(slot);
     this.robots[slot]?.dispose(this.world);
     this.robots[slot] = null;
-    this.sensors[slot] = null;
   }
 
   /** Latest sensor values of a deployed robot (@rcj/protocol SensorFrame), or null. */
   robotSensorFrame(slot: number): Float64Array | null {
     checkSlot(slot);
-    return this.sensors[slot]?.frame ?? null;
+    return this.robots[slot] ? (this.sensors[slot]?.frame ?? null) : null;
   }
 
   /** Raw IR channel values (12) of a deployed robot, for debugging. */
   robotIrChannels(slot: number): Float64Array | null {
     checkSlot(slot);
-    return this.sensors[slot]?.irChannels ?? null;
+    return this.robots[slot] ? (this.sensors[slot]?.irChannels ?? null) : null;
   }
 
   /** MPU power-on: heading is measured relative to the robot's current orientation. */
@@ -477,7 +480,7 @@ export class SimWorld {
     const t = this.simTimeUs;
     for (let slot = 0; slot < ROBOT_SLOTS; slot++) {
       const suite = this.sensors[slot];
-      if (suite) suite.update(t, this.sensorWorld(slot));
+      if (suite && this.robots[slot]) suite.update(t, this.sensorWorld(slot));
     }
   }
 
