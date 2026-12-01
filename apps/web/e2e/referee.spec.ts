@@ -9,6 +9,13 @@ async function present(page: Page, slot: number): Promise<number> {
   }, slot);
 }
 
+/** Referee sound cues played so far (E2E hook). */
+async function sounds(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __rcjSounds?: string[] }).__rcjSounds?.slice() ?? [],
+  );
+}
+
 test('automatic referee: whistles, calls out of bounds and removes the robot; human returns it', async ({
   page,
 }) => {
@@ -46,6 +53,10 @@ test('automatic referee: whistles, calls out of bounds and removes the robot; hu
   await expect(page.getByLabel('Penalties')).toContainText('R1 out of bounds', { timeout: 15_000 });
   await expect.poll(() => present(page, 0)).toBe(0);
   await expect(page.getByLabel('Referee log')).toContainText('touched a wall (2026 §2.8.1)');
+  // Referee sounds: the kick-off whistle, then the spoken call.
+  await expect
+    .poll(() => sounds(page))
+    .toEqual(expect.arrayContaining(['whistle:start', 'speak:Robot 1, out of bounds']));
   await page.getByRole('button', { name: '2D' }).click();
   await page.screenshot({ path: `${SHOTS}/referee-auto.png` });
 

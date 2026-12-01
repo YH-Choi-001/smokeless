@@ -1,4 +1,5 @@
 import { useKeyboardDriver } from './input/useKeyboardDriver';
+import './audio/refereeSounds';
 import './replay/recorder';
 import './storage/matchRecords';
 import { FieldScene } from './scene/FieldScene';

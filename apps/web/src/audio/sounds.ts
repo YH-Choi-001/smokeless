@@ -1,0 +1,161 @@
+import type { Whistle } from './cues';
+
+/**
+ * Referee sounds made in the browser: whistles synthesized with Web Audio, calls spoken with
+ * the Web Speech API (preferring on-device voices). No audio files, no server (CLAUDE.md R10).
+ * Both degrade to silence where the browser lacks them.
+ */
+
+let ctx: AudioContext | null = null;
+
+function audio(): AudioContext | null {
+  if (typeof AudioContext === 'undefined') return null;
+  ctx ??= new AudioContext();
+  return ctx;
+}
+
+/** Browsers start audio suspended until a user gesture; call from one (any click will do). */
+export function unlockAudio(): void {
+  void audio()?.resume();
+}
+
+/** Blasts (seconds) per pattern, with 0.12 s gaps. */
+const PATTERNS: Record<Whistle, number[]> = {
+  start: [0.45],
+  goal: [1.3],
+  halftime: [0.22, 0.22, 0.9],
+  fulltime: [0.22, 0.22, 1.4],
+};
+
+let noise: AudioBuffer | null = null;
+
+/** A pea whistle: a ~3 kHz tone warbled by the rattling pea, plus breath noise. */
+export function playWhistle(pattern: Whistle, volume: number): void {
+  const ac = audio();
+  if (!ac || volume <= 0) return;
+  scheduleWhistle(ac, pattern, volume, ac.currentTime + 0.02);
+}
+
+/** Schedules a whistle pattern on any audio context (an OfflineAudioContext renders it). */
+export function scheduleWhistle(
+  ac: BaseAudioContext,
+  pattern: Whistle,
+  volume: number,
+  start: number,
+): void {
+  if (!noise || noise.sampleRate !== ac.sampleRate) {
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  let t = start;
+  for (const length of PATTERNS[pattern]) {
+    blast(ac, noise, t, length, volume);
+    t += length + 0.12;
+  }
+}
+
+function blast(
+  ac: BaseAudioContext,
+  noiseBuffer: AudioBuffer,
+  t0: number,
+  length: number,
+  volume: number,
+) {
+  const t1 = t0 + length;
+  const out = ac.createGain();
+  out.gain.setValueAtTime(0, t0);
+  out.gain.linearRampToValueAtTime(0.25 * volume, t0 + 0.02);
+  out.gain.setValueAtTime(0.25 * volume, t1 - 0.05);
+  out.gain.linearRampToValueAtTime(0, t1);
+  out.connect(ac.destination);
+
+  // Tone with the pea's frequency warble and amplitude flutter (~45 Hz).
+  const tone = ac.createOscillator();
+  tone.type = 'triangle';
+  tone.frequency.value = 3100;
+  const pea = ac.createOscillator();
+  pea.frequency.value = 45;
+  const peaDepth = ac.createGain();
+  peaDepth.gain.value = 180;
+  pea.connect(peaDepth).connect(tone.frequency);
+  const flutter = ac.createGain();
+  flutter.gain.value = 0.75;
+  const flutterDepth = ac.createGain();
+  flutterDepth.gain.value = 0.25;
+  pea.connect(flutterDepth).connect(flutter.gain);
+  tone.connect(flutter).connect(out);
+
+  // Breath: band-passed noise around the tone.
+  const breath = ac.createBufferSource();
+  breath.buffer = noiseBuffer;
+  breath.loop = true;
+  const band = ac.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 3100;
+  band.Q.value = 3;
+  const breathLevel = ac.createGain();
+  breathLevel.gain.value = 0.35;
+  breath.connect(band).connect(breathLevel).connect(out);
+
+  for (const src of [tone, pea, breath]) {
+    src.start(t0);
+    src.stop(t1 + 0.02);
+  }
+}
+
+// ---- speech -------------------------------------------------------------------------------
+
+let voice: SpeechSynthesisVoice | null = null;
+
+function pickVoice(): void {
+  const voices = speechSynthesis.getVoices();
+  const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  // On-device voices first: no text leaves the computer, and no network delay.
+  voice =
+    english.find((v) => v.localService && v.default) ??
+    english.find((v) => v.localService) ??
+    english[0] ??
+    null;
+}
+
+if (typeof speechSynthesis !== 'undefined') {
+  pickVoice();
+  speechSynthesis.addEventListener('voiceschanged', pickVoice);
+}
+
+/** Calls waiting to be spoken; older ones are dropped so the referee never lags far behind. */
+const queue: string[] = [];
+let current: SpeechSynthesisUtterance | null = null;
+const MAX_QUEUED = 2;
+
+export function speak(text: string, volume: number): void {
+  if (typeof speechSynthesis === 'undefined' || volume <= 0) return;
+  queue.push(text);
+  while (queue.length > MAX_QUEUED) queue.shift();
+  if (!current) speakNext(volume);
+}
+
+function speakNext(volume: number): void {
+  const text = queue.shift();
+  if (text === undefined) {
+    current = null;
+    return;
+  }
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) u.voice = voice;
+  u.lang = voice?.lang ?? 'en-GB';
+  u.rate = 1.1;
+  u.volume = Math.min(1, volume);
+  // Keep a reference until it ends (Chrome drops unreferenced utterances' events).
+  current = u;
+  u.onend = u.onerror = () => speakNext(volume);
+  speechSynthesis.speak(u);
+}
+
+/** Stops whatever is being said (e.g. when sounds are switched off). */
+export function silence(): void {
+  queue.length = 0;
+  current = null;
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+}

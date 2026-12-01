@@ -13,6 +13,13 @@ async function robot(page: Page, slot: number): Promise<{ present: number; x: nu
   }, slot);
 }
 
+/** Referee sound cues played so far (E2E hook). */
+async function sounds(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __rcjSounds?: string[] }).__rcjSounds?.slice() ?? [],
+  );
+}
+
 test('competition mode: teams, kick-off, whistle, goal, half-time and side swap', async ({
   page,
 }) => {
@@ -57,6 +64,7 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
 
   await panel.getByRole('button', { name: '▶ Whistle' }).click();
   await expect(board).toContainText('Playing');
+  await expect.poll(() => sounds(page)).toContain('whistle:start');
   // The countdown runs and R1's program drives it towards the ball.
   await expect(page.getByTestId('match-clock')).not.toHaveText('10:00', { timeout: 5_000 });
   await expect
@@ -69,11 +77,13 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   await panel.getByRole('button', { name: 'Goal home' }).click();
   await expect(page.getByTestId('score')).toHaveText('1 – 0');
   await expect(board).toContainText('Kick-off');
+  await expect.poll(() => sounds(page)).toContain('whistle:goal');
   // The team scored against (away) kicks off: R3 now 20 cm from the ball.
   await expect.poll(() => robot(page, 2).then((r) => r.x)).toBeCloseTo(0.2, 2);
 
   await panel.getByRole('button', { name: 'End half' }).click();
   await expect(board).toContainText('Half-time');
+  await expect.poll(() => sounds(page)).toContain('whistle:halftime');
   await panel.getByRole('button', { name: 'Start 2nd half' }).click();
   await expect(board).toContainText('2nd half');
   // Sides swap: home now attacks blue (−X), so R1 stands on the +X half.
@@ -86,6 +96,7 @@ test('competition mode: teams, kick-off, whistle, goal, half-time and side swap'
   // Full time: the record and the match's replay are saved, and can be watched from History.
   await panel.getByRole('button', { name: 'End half' }).click();
   await expect(board).toContainText('Full time');
+  await expect.poll(() => sounds(page)).toContain('whistle:fulltime');
   await expect(panel).toContainText('Match record and replay saved', { timeout: 10_000 });
   await page.getByRole('button', { name: 'History' }).click();
   const history = page.getByRole('dialog', { name: 'Match history' });

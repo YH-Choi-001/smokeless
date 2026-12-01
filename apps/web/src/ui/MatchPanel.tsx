@@ -1,5 +1,6 @@
 import { matchFormat, otherGoal, type GoalColor, type RefereeMode, type Team } from '@rcj/protocol';
 import { finalScore } from '@rcj/referee';
+import { useSound } from '../audio/refereeSounds';
 import { useAppStore } from '../state/store';
 import { Button, Row, Segmented } from './ControlPanel';
 import { downloadMatchRecord, lastMatchRecord } from '../storage/matchRecords';
@@ -113,6 +114,7 @@ export function MatchPanel() {
           ? 'The automatic referee runs the match; you can only pause.'
           : 'You are the only referee: make every call yourself.'}
       </p>
+      <SoundRow />
 
       <div className="flex flex-wrap gap-1">
         {phase === 'setup' && (
@@ -171,6 +173,37 @@ export function MatchPanel() {
         </p>
       )}
     </section>
+  );
+}
+
+/** Whistles and spoken calls (match mode); remembered in this browser. */
+function SoundRow() {
+  const enabled = useSound((s) => s.enabled);
+  const volume = useSound((s) => s.volume);
+  const { setEnabled, setVolume } = useSound.getState();
+  return (
+    <div className="flex items-center gap-2 text-xs text-neutral-300">
+      <label className="flex items-center gap-1">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => setEnabled(e.target.checked)}
+          aria-label="Referee sounds"
+        />
+        Referee sounds
+      </label>
+      <input
+        type="range"
+        className="min-w-0 flex-1"
+        min={0}
+        max={1}
+        step={0.05}
+        value={volume}
+        disabled={!enabled}
+        onChange={(e) => setVolume(Number(e.target.value))}
+        aria-label="Referee sound volume"
+      />
+    </div>
   );
 }
 
