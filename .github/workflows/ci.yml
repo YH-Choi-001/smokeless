@@ -1,0 +1,72 @@
+# Checks for every push and pull request: lint, typecheck, unit tests, and the browser E2E tests
+# against the dev server and the production build. Cloudflare only builds and deploys (CLAUDE.md §5).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests
+    # A branch of this repo is already checked by its push; pull requests run here only from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  e2e:
+    name: E2E (${{ matrix.target }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, preview]
+    env:
+      # Playwright's own Chromium (no Google Chrome channel on the runner), 2 workers: each test
+      # runs WebGL in SwiftShader plus several workers on a 4-core runner.
+      PW_BUNDLED_CHROMIUM: '1'
+      PW_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: E2E against the dev server
+        if: matrix.target == 'dev'
+        run: pnpm test:e2e
+      - name: E2E against the production build
+        if: matrix.target == 'preview'
+        run: pnpm test:e2e:preview
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.target }}
+          path: test-results/
+          retention-days: 7

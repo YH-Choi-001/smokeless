@@ -339,11 +339,13 @@ E2E screenshots land in `test-results/screenshots/` (git-ignored). Look at them 
 
 **Deploy** (Cloudflare Workers static assets, `wrangler.jsonc`; live at
 https://smokeless.yhchoi.top):
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) checks every push and pull request: lint,
+  typecheck and unit tests, plus the E2E tests against the dev server and the production build
+  (Playwright's Chromium, 2 workers). Failed E2E runs upload `test-results/` as an artifact.
 - **CD:** Cloudflare Workers Builds deploys every push to `main`. It only builds and deploys
   (owner decision): build command `pnpm build` (production and previews), deploy command
-  `pnpm exec wrangler deploy`. Node comes from `.node-version`. No lint, unit or E2E tests run
-  there, so run the full check (`pnpm lint && pnpm typecheck && pnpm test`, plus
-  `pnpm test:e2e` and `pnpm test:e2e:preview`) locally before pushing.
+  `pnpm exec wrangler deploy`. Node comes from `.node-version`. It does not wait for CI, so
+  run the checks locally (or wait for green CI on the branch) before merging to `main`.
 - **Previews:** other branches deploy with `wrangler preview` (needs the `previews` block in
   `wrangler.jsonc`) to `https://<branch>-smokeless.yhchoi.workers.dev`, e.g.
   `feat/sound-effects` → `feat-sound-effects-smokeless.yhchoi.workers.dev`. Production is
