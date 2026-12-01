@@ -41,6 +41,16 @@ export default defineConfig(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+      // The sim worker updates the app store several times a second: a component that
+      // subscribes to all of it re-renders on every update (it once froze the dev build).
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='useAppStore'][arguments.length=0]",
+          message:
+            'Select only what the component shows: useAppStore((s) => s.field). Use useAppStore.getState() for actions.',
+        },
+      ],
     },
   },
   {
