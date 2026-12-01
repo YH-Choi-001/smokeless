@@ -141,6 +141,7 @@ packages/compiler/        .ino preprocessing, compile/link with @yowasp/clang (N
 firmware/                 @rcj/firmware: C++ runtime sources, compiled by @rcj/compiler on first use
   include/                Arduino.h (subset), Jason.h, robot_host.h (the robot ↔ simulator ABI)
   src/                    Arduino core, Jason driver, main() (setup + loop)
+  examples/               Starter sketches, one .ino per role (striker: R1/R3, goalie: R2/R4)
 docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
 ```
 

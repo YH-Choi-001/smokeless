@@ -34,7 +34,9 @@ test('compiles a sketch in the browser and runs it on robot 1', async ({ page })
   await expect(panel.getByRole('status')).toHaveText(/Running/, { timeout: 180_000 });
   await expect(run).toBeEnabled();
   await run.click();
-  await expect(panel.getByLabel('Serial output')).toContainText('R1 ready', { timeout: 20_000 });
+  await expect(panel.getByLabel('Serial output')).toContainText('Striker ready', {
+    timeout: 20_000,
+  });
   // The default sketch chases the ball with the IR ring and reports what it sees.
   await expect(panel.getByLabel('Serial output')).toContainText(
     /ball \d+ deg, strength \d+, front \d+ cm/,

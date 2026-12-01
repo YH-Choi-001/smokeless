@@ -1,4 +1,5 @@
 import { SketchCompiler } from '@rcj/compiler';
+import { SKETCH_TEMPLATES } from '@rcj/firmware/examples';
 import {
   ActuatorFrame,
   SensorFrame,
@@ -249,4 +250,42 @@ describe('robot programs end to end (compile → WASM → lockstep → physics)'
     expect(r.outcome).toEqual({ kind: 'stopped' });
     expect(r.simTime).toBeGreaterThanOrEqual(0.2);
   });
+  it('runs the striker template: it drives at the ball', { timeout: 60_000 }, async () => {
+    const r = await runSketch(SKETCH_TEMPLATES.striker, 2, {
+      robot: { x: -0.6, z: 0, yaw: 0 },
+      ball: { x: 0.2, z: 0.3 },
+    });
+    expect(r.outcome).toEqual({ kind: 'stopped' });
+    expect(r.serial).toMatch(/^Striker ready\r\n(ball \d+ deg, strength \d+, front \d+ cm\r\n)+$/);
+    expect(Math.hypot(r.ball.x - r.pose.x, r.ball.z - r.pose.z)).toBeLessThan(0.3);
+  });
+
+  it.each([
+    ['left', 0.4],
+    ['centre', 0],
+    ['right', -0.4],
+  ])(
+    'runs the goalie template: it guards its penalty line, following a ball on the %s',
+    { timeout: 60_000 },
+    async (_side, ballZ) => {
+      // Starts at the centre spot facing +X, so it defends the −X goal.
+      const r = await runSketch(SKETCH_TEMPLATES.goalie, 5, {
+        robot: { x: 0, z: 0, yaw: 0 },
+        ball: { x: -0.3, z: ballZ },
+      });
+      expect(r.outcome).toEqual({ kind: 'stopped' });
+      expect(r.serial).toBe('Goalie ready\r\n');
+      // Back in front of its own goal, on the penalty-area line, still facing +X.
+      expect(r.pose.x).toBeGreaterThan(-r.inner.x + 0.2);
+      expect(r.pose.x).toBeLessThan(-r.inner.x + 0.5);
+      expect(Math.abs(r.pose.yaw)).toBeLessThan(0.1);
+      // Sideways, it moves between the goal centre and the ball.
+      if (ballZ === 0) {
+        expect(Math.abs(r.pose.z)).toBeLessThan(0.1);
+      } else {
+        expect(r.pose.z * Math.sign(ballZ)).toBeGreaterThan(0.15);
+        expect(r.pose.z * Math.sign(ballZ)).toBeLessThanOrEqual(Math.abs(ballZ));
+      }
+    },
+  );
 });

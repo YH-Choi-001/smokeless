@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@rcj/compiler": "workspace:*",
+    "@rcj/firmware": "workspace:*",
     "@rcj/sim-core": "workspace:*"
   }
 }
