@@ -392,6 +392,9 @@ https://smokeless.yhchoi.top):
 
 ### Git
 - Remote: `origin` → https://github.com/YH-Choi-001/smokeless.git. The default branch is **`main`**.
+- **Never work directly on `main`.** Before contributing code, create or switch to a feature branch
+  and merge through a pull request. The only exceptions: the owner explicitly says to work on `main`,
+  or the work is testing CI/CD on `main` itself.
 - **Semantic commit messages** ([Conventional Commits](https://www.conventionalcommits.org/)):
   `<type>(<scope>): <imperative summary>`.
   - **Types:** `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`.
