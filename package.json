@@ -23,7 +23,6 @@
     "format": "prettier --write .",
     "test:e2e": "playwright test",
     "test:e2e:preview": "VITE_E2E_HOOKS=1 pnpm build && PW_PREVIEW=1 playwright test",
-    "build:cf": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "deploy:cf": "pnpm build && wrangler deploy"
   },
   "devDependencies": {
