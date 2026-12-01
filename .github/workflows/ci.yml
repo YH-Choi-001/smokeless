@@ -41,10 +41,11 @@ jobs:
       matrix:
         target: [dev, preview]
     env:
-      # Playwright's own Chromium (no Google Chrome channel on the runner), 2 workers: each test
-      # runs WebGL in SwiftShader plus several workers on a 4-core runner.
+      # Playwright's own Chromium (no Google Chrome channel on the runner). Each test runs WebGL in
+      # SwiftShader plus several web workers, so on a 4-core runner one test at a time: with two,
+      # the unbundled dev server timed out (a 240 s test, a 5 s poll). Failed tests retry once.
       PW_BUNDLED_CHROMIUM: '1'
-      PW_WORKERS: '2'
+      PW_WORKERS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
