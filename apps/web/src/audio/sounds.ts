@@ -124,33 +124,59 @@ if (typeof speechSynthesis !== 'undefined') {
   speechSynthesis.addEventListener('voiceschanged', pickVoice);
 }
 
-/** Calls waiting to be spoken; older ones are dropped so the referee never lags far behind. */
-const queue: { text: string; tag: string | undefined }[] = [];
-let current: SpeechSynthesisUtterance | null = null;
+/**
+ * Calls waiting to be spoken. Older ones are dropped so the referee never lags far behind: at
+ * most two wait, and none for more than a few seconds.
+ */
+const queue: { text: string; tag: string | undefined; at: number; volume: number }[] = [];
 const MAX_QUEUED = 2;
+const MAX_WAIT_MS = 4000;
+
+/** The utterance being spoken, and its watchdog. */
+let current: SpeechSynthesisUtterance | null = null;
+let watchdog: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Longest a call may take before it counts as stuck (ms). Chrome sometimes never fires `end`
+ * (or `error`) for an utterance; relying on the event alone silenced the referee for good.
+ */
+export function speechTimeoutMs(text: string, rate: number): number {
+  return 1500 + (text.length * 150) / rate;
+}
 
 /** Queues a call; `tag` lets a group of calls (a countdown) be dropped with `dropQueued`. */
 export function speak(text: string, volume: number, tag?: string): void {
   if (typeof speechSynthesis === 'undefined' || volume <= 0) return;
-  queue.push({ text, tag });
+  queue.push({ text, tag, at: performance.now(), volume });
   while (queue.length > MAX_QUEUED) queue.shift();
-  if (!current) speakNext(volume);
+  if (!current) speakNext();
 }
 
-function speakNext(volume: number): void {
+const RATE = 1.1;
+
+function speakNext(): void {
+  clearTimeout(watchdog);
+  current = null;
+  const now = performance.now();
+  while (queue.length > 0 && now - queue[0]!.at > MAX_WAIT_MS) queue.shift();
   const next = queue.shift();
-  if (next === undefined) {
-    current = null;
-    return;
-  }
+  if (next === undefined) return;
+  // A previous utterance the engine never finished would block this one: clear it first.
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(next.text);
   if (voice) u.voice = voice;
   u.lang = voice?.lang ?? 'en-GB';
-  u.rate = 1.1;
-  u.volume = Math.min(1, volume);
+  u.rate = RATE;
+  u.volume = Math.min(1, next.volume);
   // Keep a reference until it ends (Chrome drops unreferenced utterances' events).
   current = u;
-  u.onend = u.onerror = () => speakNext(volume);
+  // Only this utterance may move the queue on, once (end and error can both fire, or neither).
+  const done = () => {
+    if (current === u) speakNext();
+  };
+  u.onend = done;
+  u.onerror = done;
+  watchdog = setTimeout(done, speechTimeoutMs(next.text, RATE));
   speechSynthesis.speak(u);
 }
 
@@ -162,6 +188,7 @@ export function dropQueued(tag: string): void {
 /** Stops whatever is being said (e.g. when sounds are switched off). */
 export function silence(): void {
   queue.length = 0;
+  clearTimeout(watchdog);
   current = null;
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
 }
