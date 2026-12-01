@@ -1,11 +1,11 @@
-# Checks for every push and pull request: lint, typecheck, unit tests, and the browser E2E tests
-# against the dev server and the production build. Cloudflare only builds and deploys (CLAUDE.md §5).
+# Checks for pull requests into main (and on demand): lint, typecheck, unit tests, and the browser
+# E2E tests against the dev server and the production build. Cloudflare only builds and deploys
+# (CLAUDE.md §5).
 name: CI
 
 on:
-  push:
-    branches: ['**']
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,8 +18,6 @@ concurrency:
 jobs:
   check:
     name: Lint, typecheck, unit tests
-    # A branch of this repo is already checked by its push; pull requests run here only from forks.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,7 +34,6 @@ jobs:
 
   e2e:
     name: E2E (${{ matrix.target }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
