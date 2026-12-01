@@ -244,11 +244,11 @@ export class SimWorld {
 
   /**
    * MPU reset: from now on heading 0 is `zeroYaw` (sim yaw; default the robot's current
-   * orientation, as at power-on), and the drift starts again from zero.
+   * orientation, as at power-on).
    */
   resetRobotGyro(slot: number, zeroYaw?: number): void {
     const robot = this.robot(slot);
-    if (robot) this.sensors[slot]?.resetGyro(zeroYaw ?? robot.yaw, this.simTimeUs);
+    if (robot) this.sensors[slot]?.resetGyro(zeroYaw ?? robot.yaw);
   }
 
   setUltrasonicEnabled(slot: number, side: number, enabled: boolean): void {
