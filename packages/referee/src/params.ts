@@ -43,9 +43,16 @@ export const REFEREE_PARAMS = {
   /** How far a pushed-out robot is put back inside the boundary (m): "slightly" (2026 §2.8.4). */
   pushedOutNudge: 0.05,
   /**
-   * One pushed-out waiver per robot within this time (s). Going straight back out after being put
-   * back is the robot's own doing: out of bounds. (Without this, a scrum at the wall is waived
-   * every few steps.)
+   * A pushed-out robot is put back at the nearest spot this far clear of every other robot and the
+   * ball (m), searched in rings of `pushedOutSearchStep` up to `pushedOutSearchRadius` around the
+   * "slightly inside" point. Put back on top of its pusher, the physics shoved it straight back out.
+   */
+  pushedOutClearance: 0.03,
+  pushedOutSearchStep: 0.02,
+  pushedOutSearchRadius: 0.6,
+  /**
+   * After being put back, going out again within this time (s) without a fresh opponent contact
+   * is the robot's own doing: out of bounds. Pushed out again by an opponent is waived again.
    */
   pushedOutCooldownS: 5,
   multipleDefense: {

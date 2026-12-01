@@ -408,6 +408,8 @@ export function stepReferee(
     }
   }
 
+  /** Poses of robots put back during this step (so two are not put on the same spot). */
+  const placed: Occupant[] = [];
   for (const r of robots) {
     // 3. Damaged: the robot no longer responds (program ended, crashed or unresponsive).
     if (r.programDead) {
@@ -431,13 +433,18 @@ export function stepReferee(
         diskFullyInPenalty(view.spec, 1, r.x, r.z) ||
         diskFullyInPenalty(view.spec, -1, r.x, r.z);
     if (out) {
-      const pushed =
-        view.t - (state.lastOpponentContact[r.slot] ?? -Infinity) <= P.pushedOutWindowS;
-      const recentlyWaived =
-        view.t - (state.lastPushedOut[r.slot] ?? -Infinity) < P.pushedOutCooldownS;
-      if (pushed && !recentlyWaived) {
+      // Pushed out: an opponent touched it shortly before, and (if it was put back recently)
+      // touched it again since then. Drifting back out on its own after being put back clear of
+      // everyone is the robot's own doing.
+      const contact = state.lastOpponentContact[r.slot] ?? -Infinity;
+      const putBack = state.lastPushedOut[r.slot] ?? -Infinity;
+      const pushed = view.t - contact <= P.pushedOutWindowS && contact > putBack;
+      const recentlyWaived = view.t - putBack < P.pushedOutCooldownS;
+      if (pushed) {
         state.lastPushedOut[r.slot] = view.t;
-        c.commands.push({ kind: 'placeRobot', slot: r.slot, pose: pushedOutPose(view, r) });
+        const pose = pushedOutPose(view, r, placed);
+        placed.push(pose);
+        c.commands.push({ kind: 'placeRobot', slot: r.slot, pose });
         c.log(
           'pushedOut',
           `Pushed out by an opponent: no penalty, put back on the field (${rule(view, '§1.10', '§2.8.4')})`,
@@ -448,7 +455,7 @@ export function stepReferee(
         );
       } else {
         const why = recentlyWaived
-          ? `went out again within ${P.pushedOutCooldownS} s of being put back`
+          ? `went out again on its own within ${P.pushedOutCooldownS} s of being put back`
           : is2018(view)
             ? 'whole robot beyond the white line (R2018 §1.10)'
             : diskTouchesWall(view.spec, r.x, r.z, P.contactMargin)
@@ -635,10 +642,12 @@ function pushingCondition(
 }
 
 /**
- * Where a pushed-out robot is put back (no penalty): inside the field and, if it was pushed
- * completely into a penalty area (2026), half out of it again.
+ * Where a pushed-out robot is put back (no penalty): "slightly" inside the field (2026 §2.8.4) and,
+ * if it was pushed completely into a penalty area (2026), half out of it again. Then the nearest
+ * spot to that clear of every other robot and the ball, so the physics does not shove it straight
+ * back out (it is usually wedged against the opponent that pushed it).
  */
-function pushedOutPose(view: RefereeView, r: RefereeRobot): RobotPose {
+function pushedOutPose(view: RefereeView, r: RefereeRobot, placed: Occupant[] = []): RobotPose {
   const back = backInside(view.spec, r.x, r.z, P.pushedOutNudge);
   if (!is2018(view)) {
     for (const side of [1, -1] as const) {
@@ -646,6 +655,36 @@ function pushedOutPose(view: RefereeView, r: RefereeRobot): RobotPose {
         back.x = side * (view.spec.playLength / 2 - view.spec.penaltyArea.depth);
       }
     }
+  }
+  const others = [...onField(view).filter((o) => o.slot !== r.slot), ...placed];
+  const gap = 2 * ROBOT_RADIUS + P.pushedOutClearance;
+  const ballGap = ROBOT_RADIUS + view.ball.radius + P.pushedOutClearance;
+  const allowed = (x: number, z: number) =>
+    others.every((o) => Math.hypot(o.x - x, o.z - z) >= gap) &&
+    Math.hypot(view.ball.x - x, view.ball.z - z) >= ballGap &&
+    (is2018(view) ||
+      (!diskFullyInPenalty(view.spec, 1, x, z) && !diskFullyInPenalty(view.spec, -1, x, z)));
+  // Rings of candidates around `back`, nearest first; each clamped inside the field.
+  const step = P.pushedOutSearchStep;
+  for (let ring = 0; ring * step <= P.pushedOutSearchRadius; ring++) {
+    const n = ring === 0 ? 1 : Math.ceil(2 * Math.PI * ring); // about one per step of arc
+    let best: Point2 | null = null;
+    let bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      const p = backInside(
+        view.spec,
+        back.x + ring * step * Math.cos(a),
+        back.z + ring * step * Math.sin(a),
+        P.pushedOutNudge,
+      );
+      const d = Math.hypot(p.x - back.x, p.z - back.z);
+      if (d < bestD && allowed(p.x, p.z)) {
+        best = p;
+        bestD = d;
+      }
+    }
+    if (best) return { ...best, yaw: r.yaw };
   }
   return { ...back, yaw: r.yaw };
 }
@@ -736,6 +775,7 @@ export function applyHumanCall(
       break;
     case 'pushedOut':
       if (robot?.onField) {
+        state.lastPushedOut[robot.slot] = view.t;
         c.commands.push({ kind: 'placeRobot', slot: robot.slot, pose: pushedOutPose(view, robot) });
         c.log('pushedOut', `Pushed out (referee): no penalty (${rule(view, '§1.10', '§2.8.4')})`, {
           slot: robot.slot,

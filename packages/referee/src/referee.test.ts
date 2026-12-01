@@ -2,6 +2,7 @@ import { getFieldSpec, neutralSpots } from '@rcj/field-specs';
 import { defaultMatchConfig, type GoalColor, type MatchState, type RuleSet } from '@rcj/protocol';
 import { describe, expect, it } from 'vitest';
 import { initialMatchState, reduceMatch } from './match';
+import { REFEREE_PARAMS } from './params';
 import {
   applyHumanCall,
   initialRefereeState,
@@ -168,9 +169,14 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(s2.commands.filter((c) => c.kind === 'removeRobot')).toEqual([]);
     expect(s2.state.log.at(-1)?.kind).toBe('pushedOut');
     const place = s2.commands.find((c) => c.kind === 'placeRobot');
-    expect(place?.kind === 'placeRobot' && Math.abs(place.pose.z) + R).toBeLessThan(sw);
+    expect(place?.kind).toBe('placeRobot');
+    if (place?.kind !== 'placeRobot') return;
+    // Back inside the field, and clear of the opponent that pushed it (put back on top of it, the
+    // physics shoved it straight back out and it was then called out of bounds).
+    expect(Math.abs(place.pose.z) + R).toBeLessThan(sw);
+    expect(Math.hypot(place.pose.x, place.pose.z - 0.3)).toBeGreaterThanOrEqual(2 * R);
 
-    // Pushed out again 2 s later: the waiver was used, so this time it is out of bounds.
+    // Pushed out again 2 s later (a fresh contact): waived again.
     const s3 = hold(
       rs,
       [
@@ -193,8 +199,54 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
       12.2,
       s3.state,
     );
-    expect(s4.commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
-    expect(s4.state.penalties[0]!.reason).toBe('outOfBounds');
+    expect(s4.commands.filter((c) => c.kind === 'removeRobot')).toEqual([]);
+    expect(s4.state.log.at(-1)?.kind).toBe('pushedOut');
+
+    // Going out again on its own soon after being put back (no opponent contact since): out.
+    const s5 = hold(
+      rs,
+      [
+        { slot: 0, ...outPos },
+        { slot: 2, x: 0, z: -0.3 },
+      ],
+      { x: -0.5, z: 0 },
+      13,
+      13,
+      s4.state,
+    );
+    expect(s5.commands).toContainEqual({ kind: 'removeRobot', slot: 0 });
+    expect(s5.state.penalties[0]!.reason).toBe('outOfBounds');
+    expect(s5.state.log.at(-1)?.detail).toContain('on its own');
+  });
+
+  it('puts a pushed-out robot back clear of a crowd at the line', () => {
+    const outPos =
+      rs === '2018' ? { x: 0, z: sw + R + 0.01 } : { x: 0, z: sw + spec.outerArea - R };
+    // Three opponents line the boundary where the robot would be put back.
+    const crowd = [
+      { slot: 1, x: -2 * R - 0.01, z: sw - R },
+      { slot: 2, x: 0, z: sw - R - 0.12 },
+      { slot: 3, x: 2 * R + 0.01, z: sw - R },
+    ];
+    const s1 = hold(rs, [{ slot: 0, x: 0, z: sw - 0.3 }, ...crowd], { x: -0.6, z: 0 }, 10, 10);
+    s1.state.lastOpponentContact[0] = 10; // pushed by the middle one
+    const s2 = hold(
+      rs,
+      [{ slot: 0, ...outPos }, ...crowd],
+      { x: -0.6, z: 0 },
+      10.1,
+      10.1,
+      s1.state,
+    );
+    const place = s2.commands.find((c) => c.kind === 'placeRobot');
+    expect(place?.kind).toBe('placeRobot');
+    if (place?.kind !== 'placeRobot') return;
+    for (const o of crowd)
+      expect(Math.hypot(place.pose.x - o.x, place.pose.z - o.z)).toBeGreaterThanOrEqual(2 * R);
+    expect(Math.abs(place.pose.z) + R).toBeLessThan(sw);
+    // Moved no further than needed from "slightly inside" (the gaps beside the crowd are closer).
+    const inside = { x: 0, z: sw - R - REFEREE_PARAMS.pushedOutNudge };
+    expect(Math.hypot(place.pose.x - inside.x, place.pose.z - inside.z)).toBeLessThan(0.35);
   });
 
   it('does not waive the robot that did the pushing (the opponent was further out)', () => {

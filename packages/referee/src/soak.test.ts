@@ -3,7 +3,6 @@ import { SimWorld, jasonPolarCtrl } from '@rcj/sim-core';
 import { describe, expect, it } from 'vitest';
 import { kickoffPlacements } from './kickoff';
 import { initialMatchState, reduceMatch } from './match';
-import { REFEREE_PARAMS } from './params';
 import { initialRefereeState, refereeOnKickoff, stepReferee, type RefereeState } from './referee';
 
 /**
@@ -108,16 +107,19 @@ describe.each(['2018', '2026'] as const)('automatic referee soak (%s rules)', (r
     expect(
       a.log.filter((e) => e.kind === 'damaged' && e.detail.includes('does not respond')),
     ).toEqual([]);
-    // A pushed-out robot is put back for good, not bounced every step: at most one waiver per
-    // robot per cooldown, and far fewer than the 130–190 the bouncing produced.
+    // A pushed-out robot is put back clear of the scrum, not bounced every step (130–190 waivers
+    // in 90 s before the waivers were limited), and not bounced straight back out either: the
+    // next call on it comes after it has had time to drive back (it was ~0.3 s when put back on
+    // top of its pusher).
     const waived = a.log.filter((e) => e.kind === 'pushedOut');
     for (const e of waived) {
-      const again = waived.filter(
-        (o) => o.slot === e.slot && o.t > e.t && o.t - e.t < REFEREE_PARAMS.pushedOutCooldownS,
+      const next = a.log.find(
+        (o) =>
+          o.slot === e.slot && o.t > e.t && (o.kind === 'pushedOut' || o.kind === 'outOfBounds'),
       );
-      expect(again).toEqual([]);
+      if (next) expect(next.t - e.t).toBeGreaterThan(0.35);
     }
-    expect(waived.length).toBeLessThan(25);
+    expect(waived.length).toBeLessThan(60);
     // Penalised robots come back (after a minute, or at a kick-off).
     const removed = a.log.filter((e) => e.kind === 'outOfBounds' || e.kind === 'damaged').length;
     if (removed > 0)
