@@ -251,6 +251,11 @@ export class SimWorld {
     if (robot) this.sensors[slot]?.resetGyro(zeroYaw ?? robot.yaw, this.simTimeUs);
   }
 
+  /** re-0°: clears the MPU's accumulated drift, keeping the heading 0 it was zeroed to. */
+  clearRobotGyroDrift(slot: number): void {
+    if (this.robot(slot)) this.sensors[slot]?.clearGyroDrift(this.simTimeUs);
+  }
+
   setUltrasonicEnabled(slot: number, side: number, enabled: boolean): void {
     checkSlot(slot);
     this.sensors[slot]?.setUltrasonicEnabled(side, enabled);

@@ -17,6 +17,8 @@ export type ToSimMessage =
   | { type: 'benchRobot'; slot: number }
   | { type: 'placeRobot'; slot: number; pose: RobotPose }
   | { type: 'setRobotCommand'; slot: number; command: RobotCommand }
+  /** re-0°: clear the robot's accumulated gyro drift; heading 0 stays where it was zeroed. */
+  | { type: 'clearGyroDrift'; slot: number }
   /** A robot program now drives this slot through the shared lockstep buffer. */
   | { type: 'attachProgram'; slot: number; sab: SharedArrayBuffer }
   | { type: 'detachProgram'; slot: number }

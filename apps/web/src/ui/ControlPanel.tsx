@@ -522,6 +522,17 @@ function RobotsSection() {
         <span className="w-8 text-right tabular-nums">{driveSpeed}</span>
       </div>
       <RobotTelemetry slot={selected} />
+      {mode === 'development' ? (
+        <div className="text-xs">
+          <Button
+            onClick={() => simClient.send({ type: 'clearGyroDrift', slot: selected })}
+            disabled={!deployed[selected]}
+            title={`Clear R${selected + 1}'s gyro drift: 0° is the heading it started with`}
+          >
+            re-0°
+          </Button>
+        </div>
+      ) : null}
       <label className="flex items-center gap-2 text-xs text-neutral-400">
         <input
           type="checkbox"

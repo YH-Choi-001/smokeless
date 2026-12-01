@@ -181,6 +181,23 @@ describe('gyro zeroed to a direction', () => {
   });
 });
 
+describe('gyro drift cleared (re-0°)', () => {
+  it('keeps heading 0 where the robot started and drops the accumulated drift', async () => {
+    const w = await make();
+    w.placeBall(0.9, 0.7);
+    w.deployRobot(0, { x: 0, z: 0, yaw: 0 }); // powers on facing +X: heading 0 = +X
+    settle(w, 60); // let drift build up
+    w.placeRobot(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); // turned 90° clockwise
+    settle(w, 0.05);
+    const drifted = w.robotSensorFrame(0)![SensorFrame.HEADING]! - 90;
+    expect(Math.abs(drifted)).toBeGreaterThan(0.4); // drift well above the 0.1° noise
+    w.clearRobotGyroDrift(0);
+    settle(w, 0.05);
+    expect(Math.abs(w.robotSensorFrame(0)![SensorFrame.HEADING]! - 90)).toBeLessThan(0.35);
+    w.dispose();
+  });
+});
+
 describe('robot carried off and back', () => {
   it('keeps its MPU zero (heading reflects the real rotation) and reads no sensors while benched', async () => {
     const w = await make();

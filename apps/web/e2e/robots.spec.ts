@@ -53,6 +53,21 @@ test('keyboard-drives robot 1, deploys robot 3, and dribbles/kicks without error
   await page.keyboard.up('e');
   await expect(page.getByText(/heading (?!0°)\d+°/)).toBeVisible();
 
+  // re-0° only clears the gyro drift: 0° stays the start heading, so the gyro keeps
+  // following the robot's heading instead of jumping to 0°.
+  await page.waitForTimeout(300); // let the turn settle
+  await page.getByRole('button', { name: 're-0°' }).click();
+  await expect
+    .poll(async () => {
+      const text = (await page.getByText(/gyro \d+°/).textContent()) ?? '';
+      const heading = Number(text.match(/heading (\d+)°/)?.[1]);
+      const gyro = Number(text.match(/gyro (\d+)°/)?.[1]);
+      const d = Math.abs(heading - gyro);
+      return Math.min(d, 360 - d);
+    })
+    .toBeLessThanOrEqual(1);
+  await expect(page.getByText(/gyro (?!0°)\d+°/)).toBeVisible();
+
   // Dribbler on, then kick.
   await page.keyboard.press('f');
   await expect(page.getByText(/dribbler on/)).toBeVisible();

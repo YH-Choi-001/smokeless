@@ -365,6 +365,9 @@ async function handle(msg: ToSimMessage): Promise<void> {
       // A running program owns its robot's actuators.
       if (!programs.has(msg.slot)) world?.setRobotCommand(msg.slot, msg.command);
       return;
+    case 'clearGyroDrift':
+      world?.clearRobotGyroDrift(msg.slot);
+      return;
     case 'attachProgram': {
       programs.get(msg.slot)?.endpoint.requestStop();
       const endpoint = new SabSimEndpoint(msg.sab);

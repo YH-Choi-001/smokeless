@@ -52,6 +52,12 @@ export class SensorSuite {
     this.gyroReady = true;
   }
 
+  /** Clears the accumulated yaw drift; heading 0 stays where it was zeroed (power-on / kick-off). */
+  clearGyroDrift(simTimeUs: number): void {
+    this.gyroDriftDeg = 0;
+    this.lastMpuUs = simTimeUs;
+  }
+
   /**
    * Re-sample every sensor at the next update, e.g. after the robot was placed. (Rapier only
    * refreshes its ray-cast structures during a step, so samples taken outside one are stale.)
