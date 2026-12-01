@@ -136,6 +136,31 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(after.state.penalties).toHaveLength(0);
   });
 
+  it('keeps an unchanged penalty as the same object from step to step', () => {
+    // The sim worker posts the match to the UI only when a penalty entry changes, comparing
+    // entries by reference (stepReferee copies the list itself on every step).
+    const out =
+      rs === '2018'
+        ? { slot: 0, x: 0, z: sw + R + 0.01 }
+        : { slot: 0, x: 0, z: sw + spec.outerArea - R };
+    const { state } = hold(rs, [out, { slot: 2, x: 0.5, z: -0.5 }], { x: 0, z: 0 }, 10, 10.02);
+    const penalty = state.penalties[0];
+    expect(penalty).toBeDefined();
+    const later = hold(
+      rs,
+      [
+        { ...out, onField: false },
+        { slot: 2, x: 0.5, z: -0.5 },
+      ],
+      { x: 0, z: 0 },
+      10.03,
+      11,
+      state,
+    );
+    expect(later.state.penalties).toHaveLength(1);
+    expect(later.state.penalties[0]).toBe(penalty);
+  });
+
   it('does not call out of bounds for a robot only partly over the line', () => {
     const { commands } = hold(rs, [{ slot: 0, x: 0, z: sw }], { x: 0.3, z: 0 }, 10, 10.05);
     if (rs === '2018') expect(commands).toEqual([]);

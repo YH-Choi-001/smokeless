@@ -28,32 +28,14 @@ import { MatchPanel } from './MatchPanel';
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
 
 export function ControlPanel() {
-  const s = useAppStore();
-  const spec = getFieldSpec(s.config.fieldEdition);
-
-  const shootAt = (goal: GoalColor) => {
-    const snap = simClient.latest;
-    if (!snap) return;
-    const side = goal === 'yellow' ? spec.yellowGoalSide : -spec.yellowGoalSide;
-    const bx = snap[SnapshotIndex.ballPos]!;
-    const bz = snap[SnapshotIndex.ballPos + 2]!;
-    const tx = side * (spec.playLength / 2 + 0.05);
-    const d = Math.hypot(tx - bx, -bz) || 1;
-    simClient.send({
-      type: 'setBallVelocity',
-      vx: ((tx - bx) / d) * s.shotSpeed,
-      vz: (-bz / d) * s.shotSpeed,
-    });
-  };
-
-  const randomKick = () => {
-    const a = Math.random() * 2 * Math.PI;
-    simClient.send({
-      type: 'setBallVelocity',
-      vx: Math.cos(a) * s.shotSpeed,
-      vz: Math.sin(a) * s.shotSpeed,
-    });
-  };
+  // Narrow selectors: the sim worker updates the store several times a second (match clock,
+  // physics events), and a whole-store subscription re-rendered the entire panel each time.
+  const fieldEdition = useAppStore((s) => s.config.fieldEdition);
+  const ruleSet = useAppStore((s) => s.config.ruleSet);
+  const ballType = useAppStore((s) => s.config.ballType);
+  const mode = useAppStore((s) => s.mode);
+  const view = useAppStore((s) => s.view);
+  const { setFieldEdition, setRuleSet, setMode, setBallType, setView } = useAppStore.getState();
 
   return (
     <aside className="absolute left-3 top-3 max-h-[calc(100%-1.5rem)] w-72 space-y-3 overflow-y-auto rounded-lg bg-neutral-950/85 p-4 text-sm shadow-xl backdrop-blur">
@@ -63,48 +45,48 @@ export function ControlPanel() {
           <CodeToggle />
         </div>
         <p className="text-xs text-neutral-400">
-          Phase 7 · {s.mode} mode · <SimClock />
+          Phase 7 · {mode} mode · <SimClock />
         </p>
       </header>
 
       <Row label="Field">
         <Segmented<FieldEdition>
           label="Field edition"
-          value={s.config.fieldEdition}
+          value={fieldEdition}
           options={[
             ['2018', '2018'],
             ['2026', '2026'],
           ]}
-          onChange={s.setFieldEdition}
+          onChange={setFieldEdition}
         />
       </Row>
       <Row label="Rules">
         <Segmented<RuleSet>
           label="Rule set"
-          value={s.config.ruleSet}
+          value={ruleSet}
           options={[
             ['2018', '2018'],
             ['2026', '2026'],
           ]}
-          onChange={s.setRuleSet}
+          onChange={setRuleSet}
         />
       </Row>
       <Row label="Mode">
         <Segmented<AppMode>
           label="Mode"
-          value={s.mode}
+          value={mode}
           options={[
             ['development', 'Dev'],
             ['competition', 'Match'],
           ]}
-          onChange={s.setMode}
+          onChange={setMode}
         />
       </Row>
       <Row label="Ball">
         <select
           className="w-full rounded bg-neutral-800 px-2 py-1"
-          value={s.config.ballType}
-          onChange={(e) => s.setBallType(e.target.value as BallType)}
+          value={ballType}
+          onChange={(e) => setBallType(e.target.value as BallType)}
         >
           {Object.values(BALLS).map((b) => (
             <option key={b.type} value={b.type}>
@@ -116,16 +98,16 @@ export function ControlPanel() {
       <Row label="View">
         <Segmented<ViewMode>
           label="View"
-          value={s.view}
+          value={view}
           options={[
             ['2d', '2D'],
             ['3d', '3D'],
           ]}
-          onChange={s.setView}
+          onChange={setView}
         />
       </Row>
 
-      <CameraRow view={s.view} />
+      <CameraRow view={view} />
 
       <SimControls />
 
@@ -133,61 +115,103 @@ export function ControlPanel() {
 
       <RobotsSection />
 
-      {s.mode === 'competition' ? <MatchPanel /> : null}
+      {mode === 'competition' ? <MatchPanel /> : null}
 
-      <Row label="Ball" hidden={s.mode === 'competition'}>
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              min={0.5}
-              max={6}
-              step={0.5}
-              value={s.shotSpeed}
-              onChange={(e) => s.setShotSpeed(Number(e.target.value))}
-              className="flex-1"
-              aria-label="Shot speed"
-            />
-            <span className="w-14 text-right tabular-nums">{s.shotSpeed.toFixed(1)} m/s</span>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            <Button onClick={() => shootAt('yellow')}>→ Yellow</Button>
-            <Button onClick={() => shootAt('blue')}>→ Blue</Button>
-            <Button onClick={randomKick}>Random</Button>
-            <Button
-              onClick={() => {
-                simClient.send({ type: 'resetBall' });
-                s.resetRobots();
-              }}
-            >
-              Reset
-            </Button>
-          </div>
-          <p className="text-xs text-neutral-400">Double-click the floor to place the ball.</p>
-        </div>
-      </Row>
+      <BallControls hidden={mode === 'competition'} />
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="text-xs uppercase tracking-wide text-neutral-400">Physics events</span>
-          <button
-            className="text-xs text-neutral-400 hover:text-neutral-200"
-            onClick={s.clearEvents}
-          >
-            clear
-          </button>
-        </div>
-        <ul className="max-h-32 space-y-0.5 overflow-y-auto text-xs tabular-nums">
-          {s.events.length === 0 && <li className="text-neutral-500">none yet</li>}
-          {s.events.map(({ id, event }) => (
-            <li key={id}>
-              {event.simTime.toFixed(2)} s · <EventText event={event} />
-            </li>
-          ))}
-        </ul>
-      </div>
+      <PhysicsEvents />
       <FilesRow />
     </aside>
+  );
+}
+
+/** Development mode: shoot, kick or reset the ball. */
+function BallControls({ hidden }: { hidden: boolean }) {
+  const fieldEdition = useAppStore((s) => s.config.fieldEdition);
+  const shotSpeed = useAppStore((s) => s.shotSpeed);
+  const { setShotSpeed, resetRobots } = useAppStore.getState();
+  const spec = getFieldSpec(fieldEdition);
+
+  const shootAt = (goal: GoalColor) => {
+    const snap = simClient.latest;
+    if (!snap) return;
+    const side = goal === 'yellow' ? spec.yellowGoalSide : -spec.yellowGoalSide;
+    const bx = snap[SnapshotIndex.ballPos]!;
+    const bz = snap[SnapshotIndex.ballPos + 2]!;
+    const tx = side * (spec.playLength / 2 + 0.05);
+    const d = Math.hypot(tx - bx, -bz) || 1;
+    simClient.send({
+      type: 'setBallVelocity',
+      vx: ((tx - bx) / d) * shotSpeed,
+      vz: (-bz / d) * shotSpeed,
+    });
+  };
+
+  const randomKick = () => {
+    const a = Math.random() * 2 * Math.PI;
+    simClient.send({
+      type: 'setBallVelocity',
+      vx: Math.cos(a) * shotSpeed,
+      vz: Math.sin(a) * shotSpeed,
+    });
+  };
+
+  return (
+    <Row label="Ball" hidden={hidden}>
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min={0.5}
+            max={6}
+            step={0.5}
+            value={shotSpeed}
+            onChange={(e) => setShotSpeed(Number(e.target.value))}
+            className="flex-1"
+            aria-label="Shot speed"
+          />
+          <span className="w-14 text-right tabular-nums">{shotSpeed.toFixed(1)} m/s</span>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Button onClick={() => shootAt('yellow')}>→ Yellow</Button>
+          <Button onClick={() => shootAt('blue')}>→ Blue</Button>
+          <Button onClick={randomKick}>Random</Button>
+          <Button
+            onClick={() => {
+              simClient.send({ type: 'resetBall' });
+              resetRobots();
+            }}
+          >
+            Reset
+          </Button>
+        </div>
+        <p className="text-xs text-neutral-400">Double-click the floor to place the ball.</p>
+      </div>
+    </Row>
+  );
+}
+
+/** The latest physics events (contacts, goal back-wall hits). */
+function PhysicsEvents() {
+  const events = useAppStore((s) => s.events);
+  const { clearEvents } = useAppStore.getState();
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-xs uppercase tracking-wide text-neutral-400">Physics events</span>
+        <button className="text-xs text-neutral-400 hover:text-neutral-200" onClick={clearEvents}>
+          clear
+        </button>
+      </div>
+      <ul className="max-h-32 space-y-0.5 overflow-y-auto text-xs tabular-nums">
+        {events.length === 0 && <li className="text-neutral-500">none yet</li>}
+        {events.map(({ id, event }) => (
+          <li key={id}>
+            {event.simTime.toFixed(2)} s · <EventText event={event} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
