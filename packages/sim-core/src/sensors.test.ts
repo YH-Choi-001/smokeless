@@ -143,18 +143,23 @@ describe('grayscale', () => {
 });
 
 describe('MPU-6050', () => {
-  it('drifts slowly (< 2° per minute) and follows rotation clockwise-positive', async () => {
-    const w = await make();
-    w.placeBall(0.9, 0.7);
-    w.deployRobot(0, { x: 0, z: 0, yaw: 0 });
-    settle(w, 60);
-    const h = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
-    expect(Math.min(h, 360 - h)).toBeLessThan(2);
-    w.placeRobot(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); // 90° clockwise
-    settle(w, 0.05);
-    expect(w.robotSensorFrame(0)![SensorFrame.HEADING]!).toBeCloseTo(90, -0.5);
-    w.dispose();
-  });
+  // A minute of simulated physics: ~2 s locally, ~8 s on a GitHub Actions runner.
+  it(
+    'drifts slowly (< 2° per minute) and follows rotation clockwise-positive',
+    { timeout: 30_000 },
+    async () => {
+      const w = await make();
+      w.placeBall(0.9, 0.7);
+      w.deployRobot(0, { x: 0, z: 0, yaw: 0 });
+      settle(w, 60);
+      const h = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
+      expect(Math.min(h, 360 - h)).toBeLessThan(2);
+      w.placeRobot(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); // 90° clockwise
+      settle(w, 0.05);
+      expect(w.robotSensorFrame(0)![SensorFrame.HEADING]!).toBeCloseTo(90, -0.5);
+      w.dispose();
+    },
+  );
 });
 
 describe('gyro zeroed to a direction', () => {

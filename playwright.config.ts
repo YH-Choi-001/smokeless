@@ -16,6 +16,8 @@ export default defineConfig({
   // Each test runs WebGL (SwiftShader) plus several workers; launching 5+ Chrome instances at
   // once sometimes timed out (browserType.launch, 180 s). PW_WORKERS overrides the cap.
   workers: Number(process.env.PW_WORKERS) || 3,
+  // CI runners are slower and shared: retry a failed test once (it is then reported as flaky).
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: `http://localhost:${port}`,
     viewport: { width: 1280, height: 800 },
