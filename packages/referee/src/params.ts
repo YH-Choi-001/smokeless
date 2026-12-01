@@ -31,7 +31,7 @@ export const REFEREE_PARAMS = {
     /** …started once the stalemate has lasted this long. */
     noticeS: 2,
   },
-  /** R2018 §1.10: ball outside the playing field for a count of five → "out of reach". */
+  /** R2018 §1.10: ball behind a goal (owner, 2026-12-01) for a count of five → "out of reach". */
   outOfReachS: 5,
   /** Pushing conditions must hold this long before the call (s). */
   pushingDebounceS: 0.3,

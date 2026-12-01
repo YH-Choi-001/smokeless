@@ -403,7 +403,7 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
 
   it('calls lack of progress on a robot pinning the ball against a wall', () => {
     // 2018: the 30 cm outer area puts a robot that pins the ball at the wall completely beyond
-    // the line (out of bounds), and the ball outside the field is "out of reach" (§1.10).
+    // the line (out of bounds); see the outer-area test below.
     if (rs === '2018') return;
     const count = 3; // 2026 §2.7.2
     const ballR = 0.021;
@@ -414,6 +414,41 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(early.commands).toEqual([]);
     const due = hold(rs, [robot], ball, 10 + 2 + count, 10 + 2 + count, early.state);
     expect(due.commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
+  });
+
+  it('2018: a ball stuck in the outer area beside the field is lack of progress, not out of reach', () => {
+    if (rs !== '2018') return;
+    const count = 5; // R2018 §1.9
+    // 10 cm beyond the side line: a robot with 3/4 of its body over the line can reach it.
+    const ball = { x: 0.3, z: sw + 0.1 };
+    const robot = { slot: 0, x: -0.5, z: 0 };
+    const early = hold(rs, [robot], ball, 10, 10 + 2 + count - 0.05);
+    expect(early.commands).toEqual([]);
+    expect(early.state.log.filter((e) => e.kind === 'outOfReach')).toEqual([]);
+    const due = hold(rs, [robot], ball, 10 + 2 + count, 10 + 2 + count, early.state);
+    expect(due.commands.filter((c) => c.kind === 'placeBall')).toHaveLength(1);
+    expect(due.state.log.at(-1)?.kind).toBe('lackOfProgress');
+    // Beside the goal, past the goal line but not behind the goal: lack of progress too.
+    const corner = hold(
+      rs,
+      [robot],
+      { x: gl + 0.15, z: spec.goal.innerWidth / 2 + 0.1 },
+      10,
+      10 + 2 + count,
+    );
+    expect(corner.state.log.map((e) => e.kind)).toEqual(['lackOfProgress']);
+  });
+
+  it('2018: a ball behind a goal is out of reach after a count of five', () => {
+    if (rs !== '2018') return;
+    const behind = gl + spec.goal.innerDepth + spec.goal.panelThickness + 0.05;
+    const robot = { slot: 0, x: -0.5, z: 0 };
+    const early = hold(rs, [robot], { x: behind, z: 0.1 }, 10, 14.95);
+    expect(early.commands).toEqual([]);
+    const due = hold(rs, [robot], { x: behind, z: 0.1 }, 15, 15, early.state);
+    expect(due.state.log.at(-1)?.kind).toBe('outOfReach');
+    const place = due.commands.find((c) => c.kind === 'placeBall');
+    expect(place?.kind === 'placeBall' && isNeutralSpot(rs, place)).toBe(true);
   });
 
   it('calls lack of progress on a robot holding a still ball, but not on a contest that moves', () => {

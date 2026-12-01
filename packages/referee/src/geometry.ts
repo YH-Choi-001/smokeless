@@ -95,6 +95,18 @@ export function inPlayingField(spec: FieldSpec, x: number, z: number): boolean {
   return Math.abs(x) <= spec.playLength / 2 && Math.abs(z) <= spec.playWidth / 2;
 }
 
+/**
+ * The ball is behind a goal: past the goal's back panel, within the goal's outer width. The goal
+ * blocks it from the field, so no robot can reach it (2018 "out of reach", owner 2026-12-01).
+ */
+export function ballBehindGoal(spec: FieldSpec, x: number, z: number): boolean {
+  const { goal } = spec;
+  return (
+    Math.abs(x) >= spec.playLength / 2 + goal.innerDepth + goal.panelThickness &&
+    Math.abs(z) <= goal.innerWidth / 2 + goal.panelThickness
+  );
+}
+
 /** Part of the robot is past the goal line inside the goal mouth (R2018 §3.5: "enters the goal"). */
 export function diskInGoalMouth(spec: FieldSpec, x: number, z: number, r = ROBOT_RADIUS): boolean {
   return Math.abs(x) + r > spec.playLength / 2 + 0.005 && Math.abs(z) < spec.goal.innerWidth / 2;
