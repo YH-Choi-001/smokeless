@@ -52,10 +52,10 @@ describe('referee calls', () => {
 
   it('speaks penalty and ball calls, naming the robot', () => {
     expect(text(entry('outOfBounds', 1))).toBe('Number 2 out');
-    expect(text(entry('pushedOut', 2))).toBe('Robot 3, pushed out');
+    expect(text(entry('pushedOut', 2))).toBe('Pushed out');
     expect(text(entry('damaged', 0))).toBe('Robot 1, damaged');
     expect(text(entry('returned', 3))).toBe('Robot 4, back in play');
-    expect(text(entry('multipleDefense', 2))).toBe('Robot 3, multiple defence');
+    expect(text(entry('multipleDefense', 2))).toBe('Double defense');
     expect(text(entry('pushing'))).toBe('Pushing');
     expect(text(entry('lackOfProgress'))).toBe('Lack of progress');
     expect(text(entry('neutralKickoff'))).toBe('Neutral kick-off');

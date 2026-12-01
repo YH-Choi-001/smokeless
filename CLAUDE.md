@@ -298,9 +298,10 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   Web Speech API, preferring on-device voices. No audio files, no service.
 - `cues.ts` (pure, unit-tested) maps match changes to whistles (play on, goal, half-time, full
   time) and referee decisions to spoken calls (penalty and ball calls; goals are whistled only).
-  Out of bounds is "Number 2 out". Lack of progress is counted down ("Lack of progress in 3",
-  "2", "1", then the call) from `lackOfProgressDueAt`, which the automatic referee reports in its
-  snapshot; the count runs in sim time and stops if the stalemate breaks.
+  Out of bounds is "Number 2 out", pushed out is "Pushed out", and multiple defence is "Double
+  defense". Lack of progress is counted down ("Lack of progress in 3", "2", "1", then the call)
+  from `lackOfProgressDueAt`, which the automatic referee reports in its snapshot; the count runs
+  in sim time and stops if the stalemate breaks.
 - Main thread only: sounds never touch the simulation. Silent in development mode and replays.
   On/off and volume are remembered in localStorage. Dev/E2E builds log cues to
   `window.__rcjSounds`.
