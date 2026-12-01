@@ -69,7 +69,18 @@ bool Jason::move_to(const uint8_t side1, const int16_t dist1, const uint8_t side
         return true;
     }
     if (spd < 0 || spd > 255) {
-        rect_ctrl(min(dist_to_x / 2 + 80, 180), min(dist_to_y / 2 + 80, 180), -relative_heading * rotation_kp);
+        // dist_to_? is signed: its sign gives the direction, its magnitude gives the speed
+        const int abs_dist_to_x = abs(dist_to_x);
+        const int abs_dist_to_y = abs(dist_to_y);
+        int spd_x = (abs_dist_to_x <= threshold) ? 0 : min(abs_dist_to_x / 2 + 80, 180);
+        int spd_y = (abs_dist_to_y <= threshold) ? 0 : min(abs_dist_to_y / 2 + 80, 180);
+        if (dist_to_x < 0) {
+            spd_x = -spd_x;
+        }
+        if (dist_to_y < 0) {
+            spd_y = -spd_y;
+        }
+        rect_ctrl(spd_x, spd_y, -relative_heading * rotation_kp);
     } else {
         polar_ctrl(atan2(dist_to_x, dist_to_y) * RAD_TO_DEG, spd, -relative_heading * rotation_kp);
     }

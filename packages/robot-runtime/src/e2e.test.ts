@@ -245,6 +245,39 @@ describe('robot programs end to end (compile → WASM → lockstep → physics)'
     },
   );
 
+  it.each([
+    // Targets on the far side of each axis: the robot must drive towards −X and −Z (it drove the
+    // wrong way while |distance| < 160 cm: the speed ignored the distance's sign).
+    ['left', 40, 'back', 30],
+    // …and towards +X and +Z.
+    ['right', 40, 'front', 30],
+  ])(
+    'positions itself with Jason move_to() in rect_ctrl mode (spd out of range): %s %i cm, %s %i cm',
+    { timeout: 60_000 },
+    async (side1, dist1, side2, dist2) => {
+      const r = await runSketch(
+        `#include <Jason.h>
+       bool reported = false;
+       void setup() { robot.begin(); robot.reset_heading(); }
+       void loop() {
+         // spd = -1 selects rect_ctrl with per-axis speeds (Jason: spd outside 0..255).
+         if (robot.move_to(${side1}, ${dist1}, ${side2}, ${dist2}, 0, 1.2, -1, 2) && !reported) {
+           reported = true;
+           Serial.println("arrived");
+         }
+       }`,
+        8,
+        { robot: { x: 0, z: 0, yaw: 0 } },
+      );
+      expect(r.serial).toBe('arrived\r\n');
+      // Facing +X: left/right sensors read the −Z/+Z walls, back/front the −X/+X walls (7 cm out).
+      const zSign = side1 === 'left' ? -1 : 1;
+      const xSign = side2 === 'back' ? -1 : 1;
+      expect(Math.abs(r.pose.z - zSign * (r.inner.z - 0.07 - dist1 / 100))).toBeLessThan(0.04);
+      expect(Math.abs(r.pose.x - xSign * (r.inner.x - 0.07 - dist2 / 100))).toBeLessThan(0.04);
+    },
+  );
+
   it('an empty loop() still advances virtual time (no hang)', { timeout: 60_000 }, async () => {
     const r = await runSketch('void setup() {}\nvoid loop() {}\n', 0.2);
     expect(r.outcome).toEqual({ kind: 'stopped' });
