@@ -37,7 +37,7 @@ export function refereeCue(e: RefereeLogEntry): Cue | null {
       // The referee's call: "Number 2 out" (owner, 2026-12-01).
       return say(e.slot === undefined ? 'Out' : `Number ${e.slot + 1} out`);
     case 'pushedOut':
-      return say(`${robot(e)}, pushed out`);
+      return say('Pushed out'); // owner, 2026-12-01
     case 'damaged':
       return say(`${robot(e)}, damaged`);
     case 'returned':
@@ -47,7 +47,7 @@ export function refereeCue(e: RefereeLogEntry): Cue | null {
     case 'lackOfProgress':
       return say('Lack of progress');
     case 'multipleDefense':
-      return say(`${robot(e)}, multiple defence`);
+      return say('Double defense'); // the referee's call (owner, 2026-12-01)
     case 'neutralKickoff':
       return say('Neutral kick-off');
     case 'outOfReach':
