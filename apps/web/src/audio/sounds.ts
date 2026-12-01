@@ -125,24 +125,25 @@ if (typeof speechSynthesis !== 'undefined') {
 }
 
 /** Calls waiting to be spoken; older ones are dropped so the referee never lags far behind. */
-const queue: string[] = [];
+const queue: { text: string; tag: string | undefined }[] = [];
 let current: SpeechSynthesisUtterance | null = null;
 const MAX_QUEUED = 2;
 
-export function speak(text: string, volume: number): void {
+/** Queues a call; `tag` lets a group of calls (a countdown) be dropped with `dropQueued`. */
+export function speak(text: string, volume: number, tag?: string): void {
   if (typeof speechSynthesis === 'undefined' || volume <= 0) return;
-  queue.push(text);
+  queue.push({ text, tag });
   while (queue.length > MAX_QUEUED) queue.shift();
   if (!current) speakNext(volume);
 }
 
 function speakNext(volume: number): void {
-  const text = queue.shift();
-  if (text === undefined) {
+  const next = queue.shift();
+  if (next === undefined) {
     current = null;
     return;
   }
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(next.text);
   if (voice) u.voice = voice;
   u.lang = voice?.lang ?? 'en-GB';
   u.rate = 1.1;
@@ -151,6 +152,11 @@ function speakNext(volume: number): void {
   current = u;
   u.onend = u.onerror = () => speakNext(volume);
   speechSynthesis.speak(u);
+}
+
+/** Drops queued calls with this tag that have not started (e.g. a countdown that stopped). */
+export function dropQueued(tag: string): void {
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i]!.tag === tag) queue.splice(i, 1);
 }
 
 /** Stops whatever is being said (e.g. when sounds are switched off). */

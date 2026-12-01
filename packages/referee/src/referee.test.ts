@@ -336,6 +336,19 @@ describe.each(both)('automatic referee (%s rules)', (rs) => {
     expect(calls[0]!).toBeGreaterThan(10 + 2 + count - 0.05);
   });
 
+  it('reports when lack of progress falls due, and clears it once the ball moves', () => {
+    const count = rs === '2018' ? 5 : 3;
+    const robot = { slot: 0, x: -0.4, z: -0.4 };
+    const still = hold(rs, [robot], { x: 0.3, z: 0.2 }, 10, 11);
+    expect(still.state.lackOfProgressDueAt).toBeCloseTo(10 + 2 + count, 6);
+    // The ball rolls away: the stalemate restarts from where it is now.
+    const moved = hold(rs, [robot], { x: 0.1, z: 0.2 }, 11.01, 11.01, still.state);
+    expect(moved.state.lackOfProgressDueAt).toBeCloseTo(11.01 + 2 + count, 6);
+    // No robot in play: no lack of progress to count towards.
+    const empty = hold(rs, [{ ...robot, onField: false }], { x: 0.3, z: 0.2 }, 10, 11);
+    expect(empty.state.lackOfProgressDueAt).toBeNull();
+  });
+
   it('calls lack of progress on a robot pinning the ball against a wall', () => {
     // 2018: the 30 cm outer area puts a robot that pins the ball at the wall completely beyond
     // the line (out of bounds), and the ball outside the field is "out of reach" (§1.10).

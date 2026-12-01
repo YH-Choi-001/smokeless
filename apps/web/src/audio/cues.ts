@@ -34,7 +34,8 @@ export function refereeCue(e: RefereeLogEntry): Cue | null {
   const say = (text: string): Cue => ({ kind: 'speak', text });
   switch (e.kind) {
     case 'outOfBounds':
-      return say(`${robot(e)}, out of bounds`);
+      // The referee's call: "Number 2 out" (owner, 2026-12-01).
+      return say(e.slot === undefined ? 'Out' : `Number ${e.slot + 1} out`);
     case 'pushedOut':
       return say(`${robot(e)}, pushed out`);
     case 'damaged':
@@ -58,4 +59,23 @@ export function refereeCue(e: RefereeLogEntry): Cue | null {
     case 'robotPlaced':
       return null;
   }
+}
+
+/**
+ * The referee's lack-of-progress count (owner, 2026-12-01): "Lack of progress in n", then
+ * "n−1", … "1" one second apart, ending in the call itself ("Lack of progress", from the log).
+ * Given when the call is due, the current sim time and the rule set's count, returns the number
+ * to say now, if it is lower than the last one said (`lastSaid`, Infinity before the first).
+ */
+export function lackOfProgressCount(
+  dueAt: number,
+  now: number,
+  count: number,
+  lastSaid: number,
+): { n: number; text: string } | null {
+  const remaining = dueAt - now;
+  if (remaining > count + 1e-6 || remaining <= 0) return null;
+  const n = Math.min(count, Math.ceil(remaining - 1e-6));
+  if (n < 1 || n >= lastSaid) return null;
+  return { n, text: lastSaid === Infinity ? `Lack of progress in ${n}` : `${n}` };
 }

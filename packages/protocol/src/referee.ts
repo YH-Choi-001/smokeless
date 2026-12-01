@@ -67,6 +67,8 @@ export interface RefereeSnapshot {
   mode: RefereeMode;
   penalties: Penalty[];
   log: RefereeLogEntry[];
+  /** Automatic referee: sim time when lack of progress will be called (null: no stalemate). */
+  lackOfProgressDueAt: number | null;
 }
 
 /** Calls the human referee can make (R6). Goals and kick-offs go through MatchEvent. */

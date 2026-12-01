@@ -1,10 +1,11 @@
 import { SnapshotIndex } from '@rcj/protocol';
+import { REFEREE_PARAMS } from '@rcj/referee';
 import { create } from 'zustand';
 import { useReplay } from '../replay/player';
 import { simClient } from '../sim/simClient';
 import { useAppStore } from '../state/store';
-import { matchCues, refereeCue, type Cue } from './cues';
-import { playWhistle, silence, speak, unlockAudio } from './sounds';
+import { lackOfProgressCount, matchCues, refereeCue, type Cue } from './cues';
+import { dropQueued, playWhistle, silence, speak, unlockAudio } from './sounds';
 
 const SETTINGS_KEY = 'smokeless.refereeSounds';
 
@@ -55,12 +56,12 @@ const hookLog: string[] | null =
   import.meta.env.DEV || import.meta.env.VITE_E2E_HOOKS === '1' ? [] : null;
 if (hookLog) (window as unknown as { __rcjSounds: string[] }).__rcjSounds = hookLog;
 
-function play(cue: Cue): void {
+function play(cue: Cue, tag?: string): void {
   const { enabled, volume } = useSound.getState();
   if (!enabled) return;
   hookLog?.push(cue.kind === 'whistle' ? `whistle:${cue.whistle}` : `speak:${cue.text}`);
   if (cue.kind === 'whistle') playWhistle(cue.whistle, volume);
-  else speak(cue.text, volume);
+  else speak(cue.text, volume, tag);
 }
 
 /** Referee decisions already announced (the UI log is a sliding window, so remember them). */
@@ -83,6 +84,31 @@ useAppStore.subscribe((s, prev) => {
       if (cue) play(cue);
     }
   }
+});
+
+// The lack-of-progress count, in sim time (it pauses with the simulation). Checked on every
+// snapshot (~60 Hz) against the due time the automatic referee reports (~10 Hz).
+const COUNTDOWN = 'lackOfProgressCount';
+let countdown: { dueAt: number; lastSaid: number } | null = null;
+
+simClient.onSnapshot((snapshot) => {
+  const app = useAppStore.getState();
+  const dueAt =
+    app.mode === 'competition' && !useReplay.getState().active
+      ? (app.referee?.lackOfProgressDueAt ?? null)
+      : null;
+  if (dueAt === null || countdown?.dueAt !== dueAt) {
+    // The stalemate ended or started again: stop any count still waiting to be said.
+    if (countdown && countdown.lastSaid !== Infinity) dropQueued(COUNTDOWN);
+    countdown = dueAt === null ? null : { dueAt, lastSaid: Infinity };
+  }
+  if (!countdown) return;
+  const now = snapshot[SnapshotIndex.simTime]!;
+  const count = REFEREE_PARAMS.lackOfProgress.countS[app.config.ruleSet];
+  const say = lackOfProgressCount(countdown.dueAt, now, count, countdown.lastSaid);
+  if (!say) return;
+  countdown.lastSaid = say.n;
+  play({ kind: 'speak', text: say.text }, COUNTDOWN);
 });
 
 // Audio may only start after a user gesture: any click on the page unlocks it.

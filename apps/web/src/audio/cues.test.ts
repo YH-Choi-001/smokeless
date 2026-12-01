@@ -1,6 +1,6 @@
 import { defaultMatchConfig, type MatchState, type RefereeLogEntry } from '@rcj/protocol';
 import { describe, expect, it } from 'vitest';
-import { matchCues, refereeCue } from './cues';
+import { lackOfProgressCount, matchCues, refereeCue } from './cues';
 
 const base: MatchState = {
   phase: 'kickoff',
@@ -51,7 +51,7 @@ describe('referee calls', () => {
   };
 
   it('speaks penalty and ball calls, naming the robot', () => {
-    expect(text(entry('outOfBounds', 1))).toBe('Robot 2, out of bounds');
+    expect(text(entry('outOfBounds', 1))).toBe('Number 2 out');
     expect(text(entry('pushedOut', 2))).toBe('Robot 3, pushed out');
     expect(text(entry('damaged', 0))).toBe('Robot 1, damaged');
     expect(text(entry('returned', 3))).toBe('Robot 4, back in play');
@@ -65,5 +65,41 @@ describe('referee calls', () => {
   it('does not speak goals (whistled) or bookkeeping', () => {
     for (const kind of ['goal', 'goalEntry', 'penaltiesCleared', 'ballPlaced', 'robotPlaced'])
       expect(refereeCue(entry(kind as RefereeLogEntry['kind'], 0))).toBeNull();
+  });
+});
+
+describe('lack-of-progress count', () => {
+  /** What is said when checked every 10 ms from `from` to the due time (call due at 20 s). */
+  function said(count: number, from = 10) {
+    const out: string[] = [];
+    let last = Infinity;
+    for (let now = from; now < 20; now += 0.01) {
+      const say = lackOfProgressCount(20, now, count, last);
+      if (say) {
+        last = say.n;
+        out.push(`${now.toFixed(2)} ${say.text}`);
+      }
+    }
+    return out;
+  }
+
+  it('counts down one second apart before the call (2026: 3, 2018: 5)', () => {
+    expect(said(3)).toEqual(['17.00 Lack of progress in 3', '18.00 2', '19.00 1']);
+    expect(said(5).map((s) => s.split(' ').slice(1).join(' '))).toEqual([
+      'Lack of progress in 5',
+      '4',
+      '3',
+      '2',
+      '1',
+    ]);
+  });
+
+  it('joins a count already under way with the full phrase', () => {
+    expect(said(3, 18.5)).toEqual(['18.50 Lack of progress in 2', '19.00 1']);
+  });
+
+  it('says nothing before the count or once the call is due', () => {
+    expect(lackOfProgressCount(20, 16.5, 3, Infinity)).toBeNull();
+    expect(lackOfProgressCount(20, 20, 3, 1)).toBeNull();
   });
 });
