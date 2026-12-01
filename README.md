@@ -1,5 +1,7 @@
 # Smokeless
 
+[![CI](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml/badge.svg)](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml)
+[![CD](https://img.shields.io/github/check-runs/YH-Choi-001/smokeless/main?nameFilter=Workers%20Builds%3A%20smokeless&label=CD)](https://github.com/YH-Choi-001/smokeless/commits/main)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 RCJ Soccer Simulator. Open source under the [MIT License](LICENSE).
