@@ -344,7 +344,8 @@ https://smokeless.yhchoi.top):
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) checks pull requests into `main` (and runs
   on demand from the Actions tab): lint, typecheck and unit tests, plus the E2E tests against the
   dev server and the production build (Playwright's Chromium, 1 worker, one retry). Failed E2E
-  runs upload `test-results/` as an artifact. Plain branch pushes are not checked.
+  runs upload `test-results/` as an artifact. Plain branch pushes are not checked. Pull requests
+  that only touch non-source files (`docs/`, `CLAUDE.md`, `README.md`, `LICENSE`) skip CI.
 - **CD:** Cloudflare Workers Builds deploys every push to `main`. It only builds and deploys
   (owner decision): build command `pnpm build` (production and previews), deploy command
   `pnpm exec wrangler deploy`. Node comes from `.node-version`. It does not wait for CI, so
