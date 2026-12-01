@@ -16,6 +16,7 @@ import type {
 import {
   ROBOT_RADIUS,
   backInside,
+  ballBehindGoal,
   diskBeyondLine,
   diskFullyInPenalty,
   diskInGoalMouth,
@@ -23,7 +24,6 @@ import {
   diskTouchesWall,
   wallsTouchingDisc,
   goalSide,
-  inPlayingField,
   penaltyAreaSdf,
   pickSpot,
   type Occupant,
@@ -88,7 +88,8 @@ export interface RefereeState {
    * referee's count runs over the last `countS` seconds before it (sound cues count down).
    */
   lackOfProgressDueAt: number | null;
-  ballOutsideSince: number | null;
+  /** 2018: when the ball came to be behind a goal (out of reach), or null. */
+  ballBehindGoalSince: number | null;
   deadSince: Record<number, number>;
 }
 
@@ -118,7 +119,7 @@ export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
     stalemate: null,
     lastLopSpot: null,
     lackOfProgressDueAt: null,
-    ballOutsideSince: null,
+    ballBehindGoalSince: null,
     deadSince: {},
   };
 }
@@ -539,20 +540,22 @@ export function stepReferee(
     return c.output();
   }
 
-  // 10. R2018 §1.10: ball outside the playing field for a count of five → "out of reach".
+  // 10. R2018 §1.10: ball out of reach for a count of five → nearest free neutral spot. Only
+  // behind a goal (owner, 2026-12-01): elsewhere in the outer area a robot can reach it with up
+  // to 3/4 of its body over the line, so a ball stuck there is lack of progress (step 9).
   if (is2018(view)) {
-    if (!inPlayingField(view.spec, view.ball.x, view.ball.z)) {
-      state.ballOutsideSince ??= view.t;
-      if (view.t - state.ballOutsideSince >= P.outOfReachS) {
-        state.ballOutsideSince = null;
+    if (ballBehindGoal(view.spec, view.ball.x, view.ball.z)) {
+      state.ballBehindGoalSince ??= view.t;
+      if (view.t - state.ballBehindGoalSince >= P.outOfReachS) {
+        state.ballBehindGoalSince = null;
         moveBallToSpot(
           c,
           'nearest',
           'outOfReach',
-          'Ball out of reach: to the nearest free neutral spot (R2018 §1.10)',
+          'Ball out of reach behind the goal: to the nearest free neutral spot (R2018 §1.10)',
         );
       }
-    } else state.ballOutsideSince = null;
+    } else state.ballBehindGoalSince = null;
   }
 
   return c.output();
