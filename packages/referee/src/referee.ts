@@ -83,6 +83,11 @@ export interface RefereeState {
   /** Contested stalemate: where it began, since when, and when opposed contact was last seen. */
   stalemate: { x: number; z: number; since: number; lastSeen: number } | null;
   lastLopSpot: Point2 | null;
+  /**
+   * Sim time when lack of progress will be called if nothing changes (null: no stalemate). The
+   * referee's count runs over the last `countS` seconds before it (sound cues count down).
+   */
+  lackOfProgressDueAt: number | null;
   ballOutsideSince: number | null;
   deadSince: Record<number, number>;
 }
@@ -112,6 +117,7 @@ export function initialRefereeState(mode: RefereeMode, t = 0): RefereeState {
     ballAnchor: { x: 0, z: 0, t },
     stalemate: null,
     lastLopSpot: null,
+    lackOfProgressDueAt: null,
     ballOutsideSince: null,
     deadSince: {},
   };
@@ -260,6 +266,7 @@ function moveBallToSpot(
   c.commands.push({ kind: 'placeBall', x: spot.x, z: spot.z });
   c.state.ballAnchor = { x: spot.x, z: spot.z, t: view.t };
   c.state.stalemate = null;
+  c.state.lackOfProgressDueAt = null;
   c.log(kind, detail);
   return spot;
 }
@@ -354,7 +361,10 @@ export function stepReferee(
 ): RefereeOutput {
   const c = new Ctx(cloneState(prev), view, match, true);
   const { state } = c;
-  if (match.phase !== 'playing' || state.mode !== 'auto') return c.output();
+  if (match.phase !== 'playing' || state.mode !== 'auto') {
+    state.lackOfProgressDueAt = null;
+    return c.output();
+  }
 
   // 1. Goals end play immediately (R2018 §1.6, 2026 §2.4.1).
   for (const goal of view.goalTouches) {
@@ -559,7 +569,7 @@ function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeR
   // holding it without progress).
   if (moved(state.ballAnchor) > L.ballMove) state.ballAnchor = { x: ball.x, z: ball.z, t: view.t };
   // (With no robot in play, e.g. all serving penalties, there is nothing to make progress.)
-  if (robots.length > 0 && view.t - state.ballAnchor.t >= due) return true;
+  const stillDue = robots.length > 0 ? state.ballAnchor.t + due : null;
 
   const touching = robots.filter((r) => touchesBall(r, view));
 
@@ -585,7 +595,16 @@ function lackOfProgress(view: RefereeView, state: RefereeState, robots: RefereeR
     if (state.stalemate) state.stalemate.lastSeen = view.t;
     else state.stalemate = { x: ball.x, z: ball.z, since: view.t, lastSeen: view.t };
   }
-  return state.stalemate !== null && view.t - state.stalemate.since >= due;
+  const contestedDue = state.stalemate ? state.stalemate.since + due : null;
+
+  const dueAt =
+    stillDue === null
+      ? contestedDue
+      : contestedDue === null
+        ? stillDue
+        : Math.min(stillDue, contestedDue);
+  state.lackOfProgressDueAt = dueAt;
+  return dueAt !== null && view.t >= dueAt - 1e-9;
 }
 
 function pushingCondition(

@@ -55,6 +55,9 @@ Phases 1–7 are done:
   their replay under **History**; replays download and open as files.
 - Camera presets in 3D (side, top, behind either goal, follow the ball or the selected robot).
   Simulation speed up to 8×, with a notice when the computer cannot keep up.
+- Referee sounds in match mode: whistles (play on, goal, half-time, full time) and spoken calls
+  ("Robot 2, out of bounds", "Lack of progress"…) using the browser's own voices; on/off and
+  volume in the match panel.
 - **Export / Import** a workspace (the four sketches and the whole setup) as one JSON file.
 
 ## License

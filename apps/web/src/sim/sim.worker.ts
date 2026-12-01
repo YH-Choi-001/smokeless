@@ -271,6 +271,7 @@ function postMatch(): void {
       ? {
           mode: referee.mode,
           penalties: referee.penalties,
+          lackOfProgressDueAt: referee.lackOfProgressDueAt,
           // The full log at full time, for the match record.
           log: match?.phase === 'finished' ? referee.log : referee.log.slice(-LOG_TO_UI),
         }

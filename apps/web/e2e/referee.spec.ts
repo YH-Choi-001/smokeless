@@ -9,6 +9,13 @@ async function present(page: Page, slot: number): Promise<number> {
   }, slot);
 }
 
+/** Referee sound cues played so far (E2E hook). */
+async function sounds(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __rcjSounds?: string[] }).__rcjSounds?.slice() ?? [],
+  );
+}
+
 test('automatic referee: whistles, calls out of bounds and removes the robot; human returns it', async ({
   page,
 }) => {
@@ -46,6 +53,10 @@ test('automatic referee: whistles, calls out of bounds and removes the robot; hu
   await expect(page.getByLabel('Penalties')).toContainText('R1 out of bounds', { timeout: 15_000 });
   await expect.poll(() => present(page, 0)).toBe(0);
   await expect(page.getByLabel('Referee log')).toContainText('touched a wall (2026 §2.8.1)');
+  // Referee sounds: the kick-off whistle, then the spoken call.
+  await expect
+    .poll(() => sounds(page))
+    .toEqual(expect.arrayContaining(['whistle:start', 'speak:Number 1 out']));
   await page.getByRole('button', { name: '2D' }).click();
   await page.screenshot({ path: `${SHOTS}/referee-auto.png` });
 
@@ -58,5 +69,42 @@ test('automatic referee: whistles, calls out of bounds and removes the robot; hu
   await expect.poll(() => present(page, 0)).toBe(1);
   await expect(page.getByLabel('Referee log')).toContainText('Returned by the referee');
 
+  expect(errors).toEqual([]);
+});
+
+test('automatic referee counts down to lack of progress out loud', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await expect.poll(() => present(page, 0), { timeout: 30_000 }).toBe(1);
+
+  // R1 does nothing: after the whistle the ball stays still on the centre spot.
+  await page.getByRole('button', { name: '</> Code' }).click();
+  await page.getByLabel('Code panel', { exact: true }).locator('.monaco-editor').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(
+    '#include <Jason.h>\nvoid setup() { robot.begin(); }\nvoid loop() {}\n',
+  );
+  await page.getByRole('button', { name: '</> Code' }).click();
+
+  await page.getByRole('button', { name: 'Match', exact: true }).click();
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await page.getByRole('button', { name: 'Compile', exact: true }).click();
+  await expect(run).toBeEnabled({ timeout: 180_000 });
+  await run.click();
+  await page
+    .getByLabel('Match', { exact: true })
+    .getByRole('button', { name: 'Start match' })
+    .click();
+
+  // 2026 rules: a still ball for 2 s, then the referee's count of 3, then the call.
+  await expect.poll(() => sounds(page), { timeout: 30_000 }).toContain('speak:Lack of progress');
+  const said = (await sounds(page)).filter((s) => s.startsWith('speak:'));
+  const at = (s: string) => said.indexOf(`speak:${s}`);
+  expect(at('Lack of progress in 3')).toBeGreaterThanOrEqual(0);
+  expect(at('2')).toBeGreaterThan(at('Lack of progress in 3'));
+  expect(at('1')).toBeGreaterThan(at('2'));
+  expect(at('Lack of progress')).toBeGreaterThan(at('1'));
   expect(errors).toEqual([]);
 });
