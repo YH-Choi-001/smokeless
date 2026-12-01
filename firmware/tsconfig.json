@@ -1,4 +1,4 @@
 {
   "extends": "../tsconfig.base.json",
-  "include": ["index.ts", "raw.d.ts"]
+  "include": ["index.ts", "examples/index.ts", "raw.d.ts"]
 }

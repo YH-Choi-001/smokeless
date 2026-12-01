@@ -163,6 +163,9 @@ importers:
       '@rcj/compiler':
         specifier: workspace:*
         version: link:../compiler
+      '@rcj/firmware':
+        specifier: workspace:*
+        version: link:../../firmware
       '@rcj/sim-core':
         specifier: workspace:*
         version: link:../sim-core
