@@ -20,3 +20,10 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: accelerometer=(), bluetooth=(), camera=(), display-capture=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()
   X-Permitted-Cross-Domain-Policies: none
+
+# Link previews: chat apps and social sites fetch the Open Graph image (index.html og:image)
+# from their own origins, and some embed it directly. Let any origin load it; everything else
+# stays same-origin. `!` detaches the /* value first (Cloudflare _headers syntax).
+/og-image.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
