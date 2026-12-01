@@ -208,10 +208,21 @@ function runReferee(events: SimEvent[]): void {
   if (view) applyRefereeOutput(stepReferee(view, referee, match));
 }
 
+/**
+ * stepReferee copies the penalty list on every step (cloneState), but replaces entries rather
+ * than mutating them: compare entries, or every physics step would post the match to the UI.
+ */
+function samePenalties(a: RefereeState['penalties'], b: RefereeState['penalties']): boolean {
+  return a.length === b.length && a.every((p, i) => p === b[i]);
+}
+
 function applyRefereeOutput(out: RefereeOutput): void {
   if (!world) return;
   const changed =
-    out.state.log.length !== referee?.log.length || out.state.penalties !== referee?.penalties;
+    !referee ||
+    out.state.log.length !== referee.log.length ||
+    !samePenalties(out.state.penalties, referee.penalties) ||
+    out.state.lackOfProgressDueAt !== referee.lackOfProgressDueAt;
   referee = out.state;
   for (const c of out.commands) {
     switch (c.kind) {
