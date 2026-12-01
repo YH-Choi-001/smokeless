@@ -9,4 +9,10 @@
     "not_found_handling": "single-page-application",
   },
   "routes": [{ "pattern": "smokeless.yhchoi.top", "custom_domain": true }],
+  // Non-production branches (Workers Builds) deploy with `wrangler preview`, which needs this
+  // block; it can stay empty: assets and compatibility settings come from the top level.
+  "previews": {},
+  // Each preview gets a workers.dev URL (<branch>-smokeless.<subdomain>.workers.dev). Takes
+  // effect once deployed to production.
+  "preview_urls": true,
 }
