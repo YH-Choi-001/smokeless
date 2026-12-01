@@ -6,7 +6,10 @@
   "compatibility_date": "2026-11-30",
   "assets": {
     "directory": "./apps/web/dist",
-    "not_found_handling": "single-page-application",
+    // No client-side routing, so no SPA fallback: a missing path (e.g. a chunk removed by a
+    // newer deploy) is a plain 404 instead of index.html, which /assets/* would mark immutable
+    // (apps/web/public/_headers).
+    "not_found_handling": "none",
   },
   "routes": [{ "pattern": "smokeless.yhchoi.top", "custom_domain": true }],
   // Non-production branches (Workers Builds) deploy with `wrangler preview`, which needs this

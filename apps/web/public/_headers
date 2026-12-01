@@ -9,6 +9,13 @@
 #   images and fonts: Monaco and three.js. upgrade-insecure-requests and HSTS are not served
 #   by `pnpm preview` (plain-HTTP localhost).
 # - Permissions-Policy: the app uses none of these features (Web Audio and speech need none).
+# - /assets/*: every file there has a content hash in its name (Vite output, and the split
+#   compiler parts named after the whole file's hash), so browsers may keep it for a year without
+#   revalidating. Unhashed files (index.html, split-assets.json, favicon, og-image) stay at the
+#   root and keep Cloudflare's default (revalidate every load). This relies on wrangler.jsonc
+#   not serving index.html for missing paths: a stale tab asking for a removed chunk must get a
+#   404, not HTML cached as immutable under a .js URL. Only the `/*` block is served by
+#   `pnpm preview`.
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
@@ -27,3 +34,6 @@
 /og-image.png
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: cross-origin
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
