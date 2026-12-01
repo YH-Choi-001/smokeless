@@ -361,6 +361,12 @@ https://smokeless.yhchoi.top):
 - Cloudflare refuses files over 25 MiB. The build splits bigger assets (the compiler's LLVM
   wasm and sysroot) into parts (`apps/web/splitAssets.ts`); `src/compile/splitFetch.ts` joins
   them in the compiler worker. Headers come from `apps/web/public/_headers`.
+- **Security headers** (`apps/web/public/_headers`): CSP, HSTS, X-Frame-Options and the rest.
+  `vite.config.ts` reads the same file, so `pnpm preview` serves them too (without HSTS and
+  `upgrade-insecure-requests`, which would break plain-HTTP localhost) and `pnpm test:e2e:preview`
+  runs under the CSP. The dev server leaves the CSP out (React Refresh needs inline scripts).
+  - The CSP allows only `'self'`. Anything new that fetches `data:`/`blob:` URLs, loads from
+    another origin or uses `eval` must update the policy. Vite never inlines `.wasm` as `data:` URLs.
 
 `SharedArrayBuffer` requires cross-origin isolation:
 - Serve `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
