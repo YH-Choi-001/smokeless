@@ -46,3 +46,19 @@ test('loads cross-origin isolated, runs the sim, and switches field and view', a
 
   expect(errors).toEqual([]);
 });
+
+test('serves the security headers from public/_headers', async ({ page }) => {
+  const response = await page.goto('/');
+  const headers = response?.headers() ?? {};
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('no-referrer');
+  expect(headers['x-permitted-cross-domain-policies']).toBe('none');
+  expect(headers['permissions-policy']).toContain('camera=()');
+  // Only `pnpm preview` serves the CSP (the dev server needs inline scripts for React Refresh).
+  // The other tests then run under it, so a blocked resource fails them as a console error.
+  if (process.env.PW_PREVIEW) {
+    expect(headers['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  }
+});

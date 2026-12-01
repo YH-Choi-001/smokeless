@@ -1,6 +1,22 @@
-# Static-host headers (Cloudflare Workers/Pages). SharedArrayBuffer needs cross-origin isolation
-# (CLAUDE.md §5); every asset is self-hosted, so require-corp blocks nothing we load.
+# Static-host headers (Cloudflare Workers/Pages). vite.config.ts reads this file too, so
+# `pnpm preview` (and the E2E tests against it) serve the same headers as production.
+#
+# - COOP/COEP/CORP: SharedArrayBuffer needs cross-origin isolation (CLAUDE.md §5). Every asset
+#   is self-hosted, so require-corp blocks nothing we load.
+# - CSP: everything is self-hosted and there is no server to talk to (CLAUDE.md R10), so only
+#   this origin is allowed. 'wasm-unsafe-eval': the compiler and robot programs are
+#   WebAssembly. 'unsafe-inline' styles: Monaco, Radix and React set inline styles. data:/blob:
+#   images and fonts: Monaco and three.js. upgrade-insecure-requests and HSTS are not served
+#   by `pnpm preview` (plain-HTTP localhost).
+# - Permissions-Policy: the app uses none of these features (Web Audio and speech need none).
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: accelerometer=(), bluetooth=(), camera=(), display-capture=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()
+  X-Permitted-Cross-Domain-Policies: none
