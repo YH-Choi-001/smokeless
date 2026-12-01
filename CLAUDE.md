@@ -331,6 +331,10 @@ https://smokeless.yhchoi.top):
   (lint, typecheck, unit tests, then build: a failing check never deploys), deploy command
   `pnpm exec wrangler deploy`. Node comes from `.node-version`. Browser E2E tests do not run
   there; run them locally before pushing.
+- **Previews:** other branches deploy with `wrangler preview` (needs the `previews` block in
+  `wrangler.jsonc`) to `https://<branch>-smokeless.yhchoi.workers.dev`, e.g.
+  `feat/sound-effects` → `feat-sound-effects-smokeless.yhchoi.workers.dev`. Production is
+  untouched. Changes to preview settings only apply after a production deploy.
 - Manual deploy, if ever needed:
   ```bash
   pnpm exec wrangler login                                  # once
