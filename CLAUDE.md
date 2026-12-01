@@ -293,6 +293,15 @@ Rationale, alternatives and risks: [docs/tech-stack.md](docs/tech-stack.md).
   SHA-256s, log, score; `MatchRecordSchema` v1) is saved with the match's replay and can be
   downloaded (`apps/web/src/storage/matchRecords.ts`).
 
+### Referee sounds (match mode)
+- `apps/web/src/audio/`: whistles synthesized with Web Audio (`sounds.ts`), calls spoken with the
+  Web Speech API, preferring on-device voices. No audio files, no service.
+- `cues.ts` (pure, unit-tested) maps match changes to whistles (play on, goal, half-time, full
+  time) and referee decisions to spoken calls (penalty and ball calls; goals are whistled only).
+- Main thread only: sounds never touch the simulation. Silent in development mode and replays.
+  On/off and volume are remembered in localStorage. Dev/E2E builds log cues to
+  `window.__rcjSounds`.
+
 ### Files, storage and replays
 - **Schemas** for every file live in `packages/protocol`: `records.ts` (`MatchRecordSchema`,
   `WorkspaceSchema`) and `replay.ts` (`ReplayFileSchema`, frame layout, recorder, sampler).
