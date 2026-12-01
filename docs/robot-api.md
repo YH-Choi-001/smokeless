@@ -27,7 +27,7 @@ Robot frame: origin at the robot centre on the floor. **+y = front** (kicker sid
 | Grayscale | **32** downward-facing sensors on a **Ø 16 cm** circle, 11.25° apart. **Channel 0 at the front, numbering clockwise** (ch k is at 11.25·k°) |
 | IR ring | **12** horizontal photodiodes on a **Ø 12 cm** circle, 30° apart. **Channel 1 at the front, numbering clockwise** (from Jason's `get_ir_max_idx` diagram) |
 | Ultrasonic | **4** sensors: front, right, back, left, each **7 cm** from the centre, pointing outward. Range 0–400 cm |
-| IMU | **MPU-6050** at the robot centre. Gyro-integrated yaw (DMP), so it drifts and is relative to the last reset, not to magnetic north |
+| IMU | **MPU-6050** at the robot centre. Gyro-integrated yaw (DMP), relative to the last reset, not to magnetic north. The simulated MPU does not drift |
 
 ## 2. Student-facing API
 
@@ -78,7 +78,7 @@ robot's virtual clock, and noise.
 **Where 0 is.** In development mode the MPU zeroes when the program starts (power-on): 0 is the
 way the robot faced then. **In a match, at every kick-off (each half, after a goal, neutral
 kick-offs), every team robot's MPU is zeroed facing the goal its team attacks** (owner
-requirement), whatever way the robot actually faces, and its drift restarts from zero. Sides
+requirement), whatever way the robot actually faces. Sides
 swap at half-time, so 0 always means "towards the opponent". `reset_heading()` still makes the
 current yaw 0 on top of this.
 
@@ -129,7 +129,7 @@ time. Noise and calibration spread are seeded per robot slot, so runs are determ
 |---|---|---|
 | IR ring | Calibrated to Jason sketch thresholds: held ball avg ≈ 78–88 / max ≈ 255; 1 m ahead max ≈ 84; across the field max ≈ 24, avg > 0. Bearing within ±2° (vector sum of the 12 channels). Robots in the way attenuate the signal to 5 % (A24) | 200 Hz |
 | Ultrasonic | First echo within a ±10°/±6° beam, from 7 cm off-centre at 10 cm height. Sees walls, robots and goals (a 10 cm goal is inside the beam), not the floor. 888 when there is no echo or the sensor is disabled (A25) | 30 Hz |
-| MPU-6050 | Yaw relative to power-on (program start; in a match: facing the opponent at every kick-off), clockwise-positive, ≈ 0.6°/min seeded drift, 0.1° noise (A26) | 100 Hz |
+| MPU-6050 | Yaw relative to power-on (program start; in a match: facing the opponent at every kick-off), clockwise-positive, no drift, 0.1° noise (A26) | 100 Hz |
 | Grayscale (`analogRead`) | 4 mm footprint on the marking map: green ≈ 300, white ≈ 820, black ≈ 120, ±20 offset and ±3 % gain per sensor, ±6 noise. The ball under a sensor reads grey 450 / orange 600 (A27) | every step |
 
 ## 3. Open items

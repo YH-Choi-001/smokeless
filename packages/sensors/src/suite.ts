@@ -23,13 +23,10 @@ export class SensorSuite {
   private readonly rngGray: Rng;
   private readonly grayCal: GrayscaleCalibration;
   private readonly utsEnabled = [true, true, true, true];
-  private readonly driftDegPerS: number;
   private nextIrUs = 0;
   private nextUtsUs = 0;
   private nextMpuUs = 0;
-  private lastMpuUs = 0;
   private gyroZeroYaw = 0;
-  private gyroDriftDeg = 0;
   private gyroReady = false;
 
   constructor(seed: number) {
@@ -38,17 +35,14 @@ export class SensorSuite {
     this.rngMpu = new Rng(deriveSeed(seed, 3));
     this.rngGray = new Rng(deriveSeed(seed, 4));
     this.grayCal = makeGrayscaleCalibration(new Rng(deriveSeed(seed, 5)));
-    this.driftDegPerS = new Rng(deriveSeed(seed, 6)).gaussian(SENSOR_PARAMS.mpu.driftSigmaDegPerS);
     this.frame.fill(888, SensorFrame.UTS, SensorFrame.UTS + 4);
     this.frame[SensorFrame.IR_MAX_IDX] = 1;
     this.frame[SensorFrame.IR_BALL_ANGLE] = 361;
   }
 
   /** Power-on / reset of the MPU: yaw is measured relative to the current orientation. */
-  resetGyro(yaw: number, simTimeUs: number): void {
+  resetGyro(yaw: number): void {
     this.gyroZeroYaw = yaw;
-    this.gyroDriftDeg = 0;
-    this.lastMpuUs = simTimeUs;
     this.gyroReady = true;
   }
 
@@ -69,7 +63,7 @@ export class SensorSuite {
   }
 
   update(simTimeUs: number, world: SensorWorld): void {
-    if (!this.gyroReady) this.resetGyro(world.pose.yaw, simTimeUs);
+    if (!this.gyroReady) this.resetGyro(world.pose.yaw);
 
     if (simTimeUs >= this.nextIrUs) {
       this.nextIrUs = simTimeUs + SENSOR_PARAMS.ir.updatePeriodUs;
@@ -91,12 +85,9 @@ export class SensorSuite {
 
     if (simTimeUs >= this.nextMpuUs) {
       this.nextMpuUs = simTimeUs + SENSOR_PARAMS.mpu.updatePeriodUs;
-      this.gyroDriftDeg += (this.driftDegPerS * (simTimeUs - this.lastMpuUs)) / 1e6;
-      this.lastMpuUs = simTimeUs;
-      // Clockwise-positive degrees relative to power-on (CCW-positive sim yaw).
+      // Clockwise-positive degrees relative to power-on (CCW-positive sim yaw). No drift (A26).
       const deg =
         (-(world.pose.yaw - this.gyroZeroYaw) * 180) / Math.PI +
-        this.gyroDriftDeg +
         this.rngMpu.gaussian(SENSOR_PARAMS.mpu.noiseSigmaDeg);
       this.frame[SensorFrame.HEADING] = ((deg % 360) + 360) % 360;
     }

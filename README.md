@@ -39,7 +39,7 @@ Phases 1–7 are done:
   WebAssembly. Each sketch runs in its own worker, in deterministic lockstep with the physics.
   Monaco editor, Serial monitor, sketches saved locally.
 
-- Sensor models: 12-channel IR ring, 4 ultrasonics, MPU-6050 with drift, and 32 grayscale
+- Sensor models: 12-channel IR ring, 4 ultrasonics, MPU-6050, and 32 grayscale
   sensors, all deterministic, with a debug overlay.
 
 - Development and competition modes, rule-set choice, teams (1v0…2v2), match setup, kick-offs,

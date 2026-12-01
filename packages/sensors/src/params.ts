@@ -32,10 +32,9 @@ export const SENSOR_PARAMS = {
     updatePeriodUs: 33_333,
   },
   mpu: {
-    // ASSUMPTION(A26): DMP yaw at 100 Hz, relative to power-on, 0.1° noise, constant bias
-    // drift drawn per robot from N(0, 0.01 °/s) (≈ 0.6°/min).
+    // ASSUMPTION(A26): DMP yaw at 100 Hz, relative to power-on, 0.1° noise. No drift (owner
+    // decision).
     noiseSigmaDeg: 0.1,
-    driftSigmaDegPerS: 0.01,
     updatePeriodUs: 10_000,
   },
   grayscale: {

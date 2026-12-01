@@ -145,7 +145,7 @@ describe('grayscale', () => {
 describe('MPU-6050', () => {
   // A minute of simulated physics: ~2 s locally, ~8 s on a GitHub Actions runner.
   it(
-    'drifts slowly (< 2° per minute) and follows rotation clockwise-positive',
+    'does not drift (still 0 after a minute) and follows rotation clockwise-positive',
     { timeout: 30_000 },
     async () => {
       const w = await make();
@@ -153,7 +153,7 @@ describe('MPU-6050', () => {
       w.deployRobot(0, { x: 0, z: 0, yaw: 0 });
       settle(w, 60);
       const h = w.robotSensorFrame(0)![SensorFrame.HEADING]!;
-      expect(Math.min(h, 360 - h)).toBeLessThan(2);
+      expect(Math.min(h, 360 - h)).toBeLessThan(0.5); // noise only (σ 0.1°)
       w.placeRobot(0, { x: 0, z: 0, yaw: -Math.PI / 2 }); // 90° clockwise
       settle(w, 0.05);
       expect(w.robotSensorFrame(0)![SensorFrame.HEADING]!).toBeCloseTo(90, -0.5);

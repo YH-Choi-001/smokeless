@@ -127,7 +127,7 @@ Custom on top of Rapier:
 |--------|-------|
 | IR ring (12) | Per diode: inverse-square intensity × cos² lobe measured to the ball's nearest edge (an extended source up close) × occlusion (Rapier ray cast). Log response, `V1 + G·ln(I)`, clamped 0–255: the pulsed ball's stepped intensities make pulse width ∝ log intensity. Max/avg/idx, and the bearing as the vector sum of channels (361 = no ball). 200 Hz sample-and-hold |
 | Ultrasonic (4) | 5 rays across the beam (centre, ±10° yaw, ±6° pitch). First echo among hits that are not floor-like and within 50° incidence. 2–400 cm, 888 if none or disabled, 30 Hz |
-| MPU-6050 | Chassis yaw relative to power-on + seeded constant bias drift + noise, 100 Hz. `reset_heading` is handled in the firmware |
+| MPU-6050 | Chassis yaw relative to power-on + noise (no drift), 100 Hz. `reset_heading` is handled in the firmware |
 | Grayscale (32) | 5-point footprint on the marking map (the ball, if under it) → reflectance → per-sensor offset/gain + noise → 10-bit `analogRead` (white ≥ 512 > green > black) |
 
 Sensors are stateful per robot (`SensorSuite`) and stepped inside `SimWorld`, so what a program
