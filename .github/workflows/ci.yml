@@ -6,6 +6,12 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # Not source files: a pull request that only changes these skips CI.
+    paths-ignore:
+      - 'docs/**'
+      - 'CLAUDE.md'
+      - 'README.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
