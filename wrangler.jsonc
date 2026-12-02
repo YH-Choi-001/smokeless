@@ -7,8 +7,7 @@
   "assets": {
     "directory": "./apps/web/dist",
     // No client-side routing, so no SPA fallback: a missing path (e.g. a chunk removed by a
-    // newer deploy) is a plain 404 instead of index.html, which /assets/* would mark immutable
-    // (apps/web/public/_headers).
+    // newer deploy) is a plain 404, not index.html served with status 200 under a .js URL.
     "not_found_handling": "none",
   },
   "routes": [{ "pattern": "smokeless.yhchoi.top", "custom_domain": true }],

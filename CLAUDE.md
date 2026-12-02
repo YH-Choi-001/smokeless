@@ -363,9 +363,11 @@ https://smokeless.yhchoi.top):
 - Cloudflare refuses files over 25 MiB. The build splits bigger assets (the compiler's LLVM
   wasm and sysroot) into parts (`apps/web/splitAssets.ts`); `src/compile/splitFetch.ts` joins
   them in the compiler worker. Headers come from `apps/web/public/_headers`.
-- **Caching:** `/assets/*` is served `immutable` for a year, so only content-hashed files may go
-  there. Anything with a fixed URL (e.g. `og-image.png`) belongs at the root of `public/`.
-  `not_found_handling` is `none` (no SPA fallback), so a missing asset is a 404, not cached HTML.
+- **Caching:** every file keeps Cloudflare's default (`max-age=0, must-revalidate` + ETag).
+  Don't add a long-lived `Cache-Control` to `/assets/*`: `_headers` rules can't tell a 404 from
+  a 200, so a 404 for a hashed file during a deploy would be cached for as long as the real
+  file. Static asset requests are free and unlimited, so this costs only one 304 per file per load.
+  `not_found_handling` is `none` (no SPA fallback), so a missing file is a 404, not HTML.
 - **Security headers** (`apps/web/public/_headers`): CSP, HSTS, X-Frame-Options and the rest.
   `vite.config.ts` reads the same file, so `pnpm preview` serves them too (without HSTS and
   `upgrade-insecure-requests`, which would break plain-HTTP localhost) and `pnpm test:e2e:preview`
