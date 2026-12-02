@@ -9,13 +9,10 @@
 #   images and fonts: Monaco and three.js. upgrade-insecure-requests and HSTS are not served
 #   by `pnpm preview` (plain-HTTP localhost).
 # - Permissions-Policy: the app uses none of these features (Web Audio and speech need none).
-# - /assets/*: every file there has a content hash in its name (Vite output, and the split
-#   compiler parts named after the whole file's hash), so browsers may keep it for a year without
-#   revalidating. Unhashed files (index.html, split-assets.json, favicon, og-image) stay at the
-#   root and keep Cloudflare's default (revalidate every load). This relies on wrangler.jsonc
-#   not serving index.html for missing paths: a stale tab asking for a removed chunk must get a
-#   404, not HTML cached as immutable under a .js URL. Only the `/*` block is served by
-#   `pnpm preview`.
+# - Caching: no long-lived Cache-Control, not even on the hashed files in /assets/. Rules here
+#   match the path, not the status, so a 404 for a hashed file (old and new versions overlap for
+#   a while during a deploy) would be cached for as long as the real file. Cloudflare's default
+#   (`max-age=0, must-revalidate` + ETag) keeps files cached and costs one 304 per file per load.
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
@@ -34,6 +31,3 @@
 /og-image.png
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: cross-origin
-
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
