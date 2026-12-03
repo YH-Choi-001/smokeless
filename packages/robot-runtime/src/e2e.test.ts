@@ -293,16 +293,34 @@ describe('robot programs end to end (compile → WASM → lockstep → physics)'
     expect(Math.hypot(r.ball.x - r.pose.x, r.ball.z - r.pose.z)).toBeLessThan(0.3);
   });
 
-  it.each([
-    ['left', 0.4],
-    ['centre', 0],
-    ['right', -0.4],
-  ])(
-    'runs the goalie template: it guards its penalty line, following a ball on the %s',
+  it(
+    'runs the 2026 striker template: it reaches the ball and pushes it towards the +X goal',
     { timeout: 60_000 },
-    async (_side, ballZ) => {
+    async () => {
+      const r = await runSketch(SKETCH_TEMPLATES.striker2026, 1, {
+        robot: { x: -0.6, z: 0, yaw: 0 },
+        ball: { x: 0.2, z: 0.3 },
+      });
+      expect(r.outcome).toEqual({ kind: 'stopped' });
+      expect(r.serial).toBe('Striker ready\r\n');
+      expect(Math.hypot(r.ball.x - r.pose.x, r.ball.z - r.pose.z)).toBeLessThan(0.3);
+      expect(r.ball.x).toBeGreaterThan(0.3);
+    },
+  );
+
+  it.each([
+    ['goalie', 'left', 0.4],
+    ['goalie', 'centre', 0],
+    ['goalie', 'right', -0.4],
+    ['goalie2026', 'left', 0.4],
+    ['goalie2026', 'centre', 0],
+    ['goalie2026', 'right', -0.4],
+  ] as const)(
+    'runs the %s template: it guards its penalty line, following a ball on the %s',
+    { timeout: 60_000 },
+    async (template, _side, ballZ) => {
       // Starts at the centre spot facing +X, so it defends the −X goal.
-      const r = await runSketch(SKETCH_TEMPLATES.goalie, 5, {
+      const r = await runSketch(SKETCH_TEMPLATES[template], 5, {
         robot: { x: 0, z: 0, yaw: 0 },
         ball: { x: -0.3, z: ballZ },
       });
@@ -319,6 +337,64 @@ describe('robot programs end to end (compile → WASM → lockstep → physics)'
         expect(r.pose.z * Math.sign(ballZ)).toBeGreaterThan(0.15);
         expect(r.pose.z * Math.sign(ballZ)).toBeLessThanOrEqual(Math.abs(ballZ));
       }
+    },
+  );
+
+  it(
+    'BufferedWhiteLineScanner: a line ahead whose angle wraps 359 → 0 is not a line crossing',
+    { timeout: 60_000 },
+    async () => {
+      // On the 2026 side line, facing it (−Z) but turned 9° left, so the line reads ≈ 9°.
+      // Turning clockwise sweeps the reading down through 0° to ≈ 340° while the robot stays
+      // in bounds: the scanner must not reverse (a reversed reading has a negative distance).
+      const sketch = [
+        '#include <Jason.h>',
+        '#include <BufferedWhiteLineScanner.h>',
+        'BufferedWhiteLineScanner whiteLine;',
+        'void setup() { robot.begin(); }',
+        'void loop() {',
+        '  whiteLine.scan();',
+        '  robot.polar_ctrl(0, 0, 15);',
+        '  Serial.print(whiteLine.getAngle());',
+        "  Serial.print(' ');",
+        '  Serial.println(whiteLine.getDistance());',
+        '  delay(20);',
+        '}',
+        '',
+      ].join('\n');
+      const r = await runSketch(sketch, 0.5, { robot: { x: 0, z: -0.7, yaw: Math.PI / 2 + 0.15 } });
+      expect(r.outcome).toEqual({ kind: 'stopped' });
+      const readings = r.serial
+        .trim()
+        .split('\r\n')
+        .map((line) => line.split(' ').map(Number) as [number, number]);
+      const angles = readings.map(([angle]) => angle);
+      expect(Math.min(...angles.filter((a) => a < 180))).toBeLessThan(20);
+      expect(Math.min(...angles.filter((a) => a >= 180))).toBeLessThan(345);
+      for (const [angle, distance] of readings) {
+        expect(angle).not.toBe(361);
+        expect(distance).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  it(
+    'Vector2d::cross is positive when the second vector is anticlockwise',
+    { timeout: 60_000 },
+    async () => {
+      const sketch = [
+        '#include <Jason.h>',
+        '#include <Vector2d.h>',
+        'void setup() {',
+        '  Serial.println(Vector2d(1, 0).cross(Vector2d(0, 1)));',
+        '  Serial.println(Vector2d::fromPolar(0, 2).cross(Vector2d::fromPolar(90, 3)));',
+        '  Serial.println(Vector2d(2, 3).cross(Vector2d(4, 6)));',
+        '}',
+        'void loop() {}',
+        '',
+      ].join('\n');
+      const r = await runSketch(sketch, 0.01);
+      expect(r.serial).toBe('1.00\r\n-6.00\r\n0.00\r\n');
     },
   );
 });

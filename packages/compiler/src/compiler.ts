@@ -1,4 +1,9 @@
-import { FIRMWARE_HEADERS, FIRMWARE_SOURCES, FIRMWARE_VERSION } from '@rcj/firmware';
+import {
+  FIRMWARE_HEADERS,
+  FIRMWARE_LIBRARY_SOURCES,
+  FIRMWARE_SOURCES,
+  FIRMWARE_VERSION,
+} from '@rcj/firmware';
 import { parseDiagnostics, type Diagnostic } from './diagnostics';
 import { SKETCH_FILE, preprocessSketch } from './preprocess';
 
@@ -29,6 +34,12 @@ export interface CompileResult {
   durationMs: number;
 }
 
+/** Prebuilt runtime objects: always linked (`core`) and linked on demand (`libraries`). */
+interface RuntimeObjects {
+  core: Record<string, Uint8Array>;
+  libraries: Record<string, Uint8Array>;
+}
+
 const COMMON_FLAGS = [
   '--target=wasm32-wasip1',
   '-std=gnu++17',
@@ -44,7 +55,7 @@ const COMMON_FLAGS = [
  * SketchCompiler and linked into every sketch.
  */
 export class SketchCompiler {
-  private runtimeObjects: Promise<Record<string, Uint8Array>> | null = null;
+  private runtimeObjects: Promise<RuntimeObjects> | null = null;
   private clang: Promise<RunClang> | null = null;
 
   private readonly loadClang: () => Promise<RunClang>;
@@ -67,13 +78,14 @@ export class SketchCompiler {
     const { code } = preprocessSketch(source);
     let log = '';
     try {
-      const objects = await this.runtime();
+      const { core, libraries } = await this.runtime();
       const runClang = await this.toolchain();
       const files: Tree = {
         firmware: { include: { ...FIRMWARE_HEADERS } },
         'sketch.cpp': code,
         [SKETCH_FILE]: source,
-        ...objects,
+        ...core,
+        ...libraries,
       };
       const out = await runCollecting(
         runClang,
@@ -83,7 +95,11 @@ export class SketchCompiler {
           '-Wall',
           '-Wno-unused-function',
           'sketch.cpp',
-          ...Object.keys(objects),
+          ...Object.keys(core),
+          // Archive semantics: a library object is linked only if the sketch needs it.
+          '-Wl,--start-lib',
+          ...Object.keys(libraries),
+          '-Wl,--end-lib',
           // Stack at the bottom of memory: an overflow traps (out of bounds) instead of
           // silently corrupting globals. 64 KiB, comparable to the STM32's RAM budget.
           '-Wl,--stack-first',
@@ -122,24 +138,30 @@ export class SketchCompiler {
     return this.clang;
   }
 
-  private runtime(): Promise<Record<string, Uint8Array>> {
+  private runtime(): Promise<RuntimeObjects> {
     this.runtimeObjects ??= (async () => {
       const runClang = await this.toolchain();
-      const objects: Record<string, Uint8Array> = {};
-      for (const [name, src] of Object.entries(FIRMWARE_SOURCES)) {
-        const obj = name.replace(/\.cpp$/, '.o');
-        const out = await runCollecting(
-          runClang,
-          ['clang++', ...COMMON_FLAGS, '-c', name, '-o', obj],
-          { firmware: { include: { ...FIRMWARE_HEADERS } }, [name]: src },
-          this.onLoadProgress,
-        );
-        const bytes = out.tree?.[obj];
-        if (!(bytes instanceof Uint8Array))
-          throw new Error(`Runtime build failed (${name}):\n${out.log}`);
-        objects[`rt_${obj}`] = bytes;
-      }
-      return objects;
+      const build = async (sources: Record<string, string>, prefix: string) => {
+        const objects: Record<string, Uint8Array> = {};
+        for (const [name, src] of Object.entries(sources)) {
+          const obj = name.replace(/\.cpp$/, '.o');
+          const out = await runCollecting(
+            runClang,
+            ['clang++', ...COMMON_FLAGS, '-c', name, '-o', obj],
+            { firmware: { include: { ...FIRMWARE_HEADERS } }, [name]: src },
+            this.onLoadProgress,
+          );
+          const bytes = out.tree?.[obj];
+          if (!(bytes instanceof Uint8Array))
+            throw new Error(`Runtime build failed (${name}):\n${out.log}`);
+          objects[`${prefix}${obj}`] = bytes;
+        }
+        return objects;
+      };
+      return {
+        core: await build(FIRMWARE_SOURCES, 'rt_'),
+        libraries: await build(FIRMWARE_LIBRARY_SOURCES, 'lib_'),
+      };
     })();
     this.runtimeObjects.catch(() => {
       this.runtimeObjects = null; // allow a retry
