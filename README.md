@@ -128,8 +128,8 @@ property of their owners:
 > My team was from [CSWCSS](https://cswcss.edu.hk), a secondary school in Hong Kong.
 > Our school purchased commercial robots from a [local STEM company](https://peanutkingsolution.com)
 > for junior students to participate in the Standard Platform of the [Hong Kong regional selection](https://linktr.ee/hkuecerl).
-> From my perspective, these commercial robots had [_bad design decisions_](a.k.a/design-flaws), and one flaw even produced
-> severe white smoke during a match in the regional selection.
+> From my perspective, these commercial robots had <abbr title="a.k.a. design flaws"><em>bad design decisions</em></abbr>,
+> and one flaw even produced severe white smoke during a match in the regional selection.
 > The other flaws, such as compass magnetic interference and ball-finder sunlight interference,
 > also discourage juniors from developing an interest in robotics.
 > 
