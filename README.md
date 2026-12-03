@@ -64,9 +64,34 @@ Phases 1–7 are done:
   volume in the match panel.
 - **Export / Import** a workspace (the four sketches and the whole setup) as one JSON file.
 
+## Contributing
+
+Contributions are welcome, whether you are a student, a coach, a referee or a developer.
+
+**Issues.** [Open an issue](https://github.com/YH-Choi-001/smokeless/issues) to report a bug,
+point out where the simulator differs from a real robot, field or rule, or suggest a feature.
+For a bug, include the steps to reproduce it and, if you can, the exported workspace or match
+record. For a rules or dimensions problem, cite the rule section.
+
+**Pull requests.** Fork the repository, create a branch from `main`, and open a
+[pull request](https://github.com/YH-Choi-001/smokeless/pulls) against `main`. Before you open it:
+
+- Run `pnpm lint && pnpm typecheck && pnpm test` (and `pnpm test:e2e` for UI changes). CI runs
+  the same checks on every pull request.
+- Write commit messages in the [Conventional Commits](https://www.conventionalcommits.org/)
+  style, e.g. `fix(referee): ...` or `feat(web): ...`.
+- Add a headless test for any physics, sensor or referee change, run against both the 2018 and
+  2026 rule sets where they differ.
+- Cite the source for every rule value, dimension or threshold. Values the rules don't give go
+  in [docs/assumptions.md](docs/assumptions.md).
+- Propose changes to the student-facing robot API in an issue first.
+
+[CLAUDE.md](CLAUDE.md) has the full architecture and conventions. By contributing, you agree
+that your contribution is licensed under the project's [MIT License](LICENSE).
+
 ## License
 
-Smokeless is open source under the [MIT License](LICENSE). Contributions are welcome.
+Smokeless is open source under the [MIT License](LICENSE). Contributions are welcome (see [Contributing](#contributing)).
 
 - The Jason robot API in `firmware/` is reproduced with its author's permission under the same
   licence.
