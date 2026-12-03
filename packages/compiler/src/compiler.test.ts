@@ -1,3 +1,4 @@
+import { SKETCH_TEMPLATES } from '@rcj/firmware/examples';
 import { describe, expect, it } from 'vitest';
 import { SketchCompiler } from './compiler';
 
@@ -61,6 +62,59 @@ describe('SketchCompiler', () => {
       expect(r.diagnostics.some((d) => d.severity === 'error' && /missing/.test(d.message))).toBe(
         true,
       );
+    },
+  );
+
+  it.each(['striker2026', 'goalie2026'] as const)(
+    'compiles the %s template against the firmware libraries',
+    { timeout: 60_000 },
+    async (name) => {
+      const r = await compiler.compile(SKETCH_TEMPLATES[name]);
+      expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+      expect(r.ok).toBe(true);
+    },
+  );
+
+  it(
+    'lets a sketch include every library header, more than once',
+    { timeout: 60_000 },
+    async () => {
+      const r = await compiler.compile(
+        [
+          '#include <Jason.h>',
+          '#include <WhiteLineScanner.h>',
+          '#include <BufferedWhiteLineScanner.h>',
+          '#include <Vector2d.h>',
+          '#include <Vector2d.h>',
+          'WhiteLineScanner plain;',
+          'BufferedWhiteLineScanner buffered;',
+          'void setup() { Serial.println(String(Vector2d::fromPolar(90, 1))); }',
+          'void loop() { plain.scan(); buffered.scan(); }',
+          '',
+        ].join('\n'),
+      );
+      expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+      expect(r.ok).toBe(true);
+    },
+  );
+
+  it(
+    'links a library only when used, so a sketch may define its own class of the same name',
+    { timeout: 60_000 },
+    async () => {
+      // Same mangled name as the library's Vector2d::dot: a duplicate symbol if Vector2d.o
+      // were always linked.
+      const r = await compiler.compile(
+        [
+          'class Vector2d { public: double x, y; double dot(const Vector2d rhs) const; };',
+          'double Vector2d::dot(const Vector2d rhs) const { return x * rhs.x + y * rhs.y; }',
+          'void setup() { Vector2d a{1, 2}; Serial.println(a.dot(a)); }',
+          'void loop() {}',
+          '',
+        ].join('\n'),
+      );
+      expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+      expect(r.ok).toBe(true);
     },
   );
 
