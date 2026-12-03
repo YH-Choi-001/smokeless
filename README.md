@@ -5,6 +5,8 @@ This project is **NOT** officially supported by the RCJ Soccer Committee.
 [![CI](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml/badge.svg)](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/check-runs/YH-Choi-001/smokeless/main?nameFilter=Workers%20Builds%3A%20smokeless&label=CD)](https://github.com/YH-Choi-001/smokeless/commits/main)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsmokeless.yhchoi.top&label=smokeless.yhchoi.top)](https://smokeless.yhchoi.top)
+[![Last commit](https://img.shields.io/github/last-commit/YH-Choi-001/smokeless/main)](https://github.com/YH-Choi-001/smokeless/commits/main)
 
 RCJ Soccer Simulator. Open source under the [MIT License](LICENSE).
 
