@@ -143,7 +143,8 @@ firmware/                 @rcj/firmware: C++ runtime sources, compiled by @rcj/c
                           utility classes (Vector2d.h, WhiteLineScanner.h, BufferedWhiteLineScanner.h)
   src/                    Arduino core, Jason driver, main() (setup + loop); utility classes,
                           linked only when a sketch uses them (like an Arduino library)
-  examples/               Starter sketches, one .ino per role (striker: R1/R3, goalie: R2/R4)
+  examples/               Starter sketches (striker: R1 striker.ino, R3 striker2026.ino;
+                          goalie: R2 goalie.ino, R4 goalie2026.ino)
 docs/                     tech-stack.md, robot-api.md, assumptions.md, rules/
 ```
 
