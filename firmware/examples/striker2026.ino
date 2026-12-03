@@ -135,7 +135,7 @@ void loop() {
       if (-12 < ballAngle && ballAngle < 12) {
         motionHeading = ballAngle;
       } else {
-        const int offset = 90 * ballStrength / 75;
+        const int offset = min(abs(ballAngle), 90) * ballStrength / 75;
         motionHeading = ballAngle + ((ballAngle >= 0) ? offset : (-offset));
       }
 
