@@ -1,4 +1,6 @@
-# Smokeless
+# Smokeless - A RoboCup Junior Infrared Soccer Simulator
+
+This project is **NOT** officially supported by the RCJ Soccer Committee.
 
 [![CI](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml/badge.svg)](https://github.com/YH-Choi-001/smokeless/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/check-runs/YH-Choi-001/smokeless/main?nameFilter=Workers%20Builds%3A%20smokeless&label=CD)](https://github.com/YH-Choi-001/smokeless/commits/main)
@@ -6,7 +8,7 @@
 
 RCJ Soccer Simulator. Open source under the [MIT License](LICENSE).
 
-**Try it: <https://smokeless.yhchoi.top>** (a recent desktop Chrome, Edge or Firefox).
+**Try it at [smokeless.yhchoi.top](https://smokeless.yhchoi.top/)** (a recent desktop Chrome, Edge or Firefox).
 
 A browser-only 3D simulator for RoboCup Junior Soccer Lightweight / Infrared. Students
 program robots in Arduino C++ against the Jason robot API.
@@ -80,3 +82,34 @@ property of their owners:
 - `docs/rules/`: RoboCupJunior Soccer rules and specifications (2018 draft, 2026), © the
   RoboCupJunior Soccer committee.
 - `docs/hardware/chr-gm25-370/*.jpg|webp`: the motor seller's specification sheet and drawing.
+
+## Background
+
+> When I participated in RCJ Soccer, my hardware teammates often worked until the last minute,
+> leaving little time for software teammates to develop programs and try out different strategies.
+> Due to poor soldering skills, the robots were literally smoke machines, and sometimes explosives.
+> I dreamt of having a hardware-abstracted platform to test different strategies,
+> especially inter-robot communication.
+> 
+> The RCJ Soccer Committee did roll out a Webots-based simulation platform for playing soccer
+> during the pandemic, but the field size, robot kinematics, sensor values, and the rules are
+> quite different from the real ones.
+> My team also hit an _"it works on my machine"_ problem in Webots: on our computers the Webots yaw
+> increased clockwise, but on the International Committee's it increased anticlockwise.
+> We felt Webots was not a very good platform for the RCJ Soccer community.
+> 
+> My team was from [CSWCSS](https://cswcss.edu.hk), a secondary school in Hong Kong.
+> Our school purchased commercial robots from a [local STEM company](https://peanutkingsolution.com)
+> for junior students to participate in the Standard Platform of the [Hong Kong regional selection](https://linktr.ee/hkuecerl).
+> From my perspective, these commercial robots had [_bad design decisions_](a.k.a/design-flaws), and one flaw even produced
+> severe white smoke during a match in the regional selection.
+> The other flaws, such as compass magnetic interference and ball-finder sunlight interference,
+> also discourage juniors from developing an interest in robotics.
+> 
+> For these three reasons, I decided to build a simple yet consistent simulator for RCJ Infrared Soccer,
+> and [here it is](https://smokeless.yhchoi.top).
+> That's also how I came up with the project name _Smokeless_.
+> 
+> This project would not have been possible without the power of LLMs and agentic coding.
+> 
+> — [_Y. H. Choi_](https://yhchoi.top)
